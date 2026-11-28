@@ -37,6 +37,38 @@ pub const DISCOVERY_BYTES_PER_TICK: usize = 64 * 1024;
 pub const TMUX_LIST_FORMAT: &str =
     "#{session_name}\t#{session_windows}\t#{session_attached}\t#{session_created}\t#{session_path}";
 
+/// Format string for reading Haven's non-secret shared-session MCP beacon from
+/// a shared tmux server (`@haven_mcp_url` + `@haven_mcp_label`).
+pub const TMUX_HAVEN_BEACON_FORMAT: &str = "#{@haven_mcp_url}\t#{@haven_mcp_label}";
+
+/// Parse `url\tlabel` output from `tmux display-message -p "#{@haven_mcp_url}\t#{@haven_mcp_label}"`.
+/// Strips control characters and returns `None` if no valid URL is present.
+pub fn parse_shared_peer_beacon(raw: &str) -> Option<(String, String)> {
+    let first_line = raw.lines().next()?.trim();
+    if first_line.is_empty() {
+        return None;
+    }
+    let (url_raw, label_raw) = match first_line.split_once('\t') {
+        Some((u, l)) => (u.trim(), l.trim()),
+        None => (first_line, ""),
+    };
+    let url: String = url_raw
+        .chars()
+        .filter(|c| !c.is_control() && !c.is_whitespace())
+        .take(256)
+        .collect();
+    if url.is_empty() || (!url.starts_with("http://") && !url.starts_with("https://")) {
+        return None;
+    }
+    let label = sanitize_text(label_raw, 64);
+    let label = if label.is_empty() {
+        String::from("haven")
+    } else {
+        label
+    };
+    Some((url, label))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MuxKind {

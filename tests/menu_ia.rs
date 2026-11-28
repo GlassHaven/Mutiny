@@ -139,7 +139,7 @@ fn sessions_submenu_lists_sessions_inline_and_keeps_the_picker_reachable() {
             "Hand Off Pane to Haven",
             "Present to Haven…",
             "Insert Haven TOTP Code",
-            "Pair Haven Limb…",
+            "Pair Haven Device…",
             "Clear Haven Alerts",
         ]
     );

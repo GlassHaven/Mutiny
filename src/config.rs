@@ -177,6 +177,17 @@ pub struct PeerConfig {
     /// Optional default Haven SSH profile id or label for `handoff-to-peer` and
     /// workstation file streaming in `present-to-peer`.
     pub default_haven_ssh_profile: Option<String>,
+    /// Allow unauthenticated `POST /mcp` `initialize` tap-to-pair prompts on
+    /// `--http-bind` (toggleable at runtime via the Limb Popover or Settings).
+    pub allow_http_pairing: bool,
+    /// Optional source-IP or CIDR allowlist for `--http-bind` (e.g.
+    /// `["100.64.0.0/10", "200::/7"]`). Empty allows any peer on the bound
+    /// interface.
+    pub http_allowed_ips: Vec<String>,
+    /// Optional PEM file path for Haven's exported `McpLocalTlsManager` CA
+    /// certificate when dialing `https://` Haven endpoints (OpenVPN, AnyConnect,
+    /// LAN, or `Always HTTPS` tunnels).
+    pub haven_ca_cert: Option<String>,
 }
 
 impl Default for PeerConfig {
@@ -185,6 +196,9 @@ impl Default for PeerConfig {
             relay_unfocused_consent: true,
             unfocused_grace_ms: 1_500,
             default_haven_ssh_profile: None,
+            allow_http_pairing: true,
+            http_allowed_ips: Vec::new(),
+            haven_ca_cert: None,
         }
     }
 }
@@ -233,9 +247,27 @@ impl Default for NotificationsConfig {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UiConfig {
+    /// Interface language: `"auto"` (follow system locale) or one of the 12
+    /// shipped ISO 639-1 codes (`en`, `ar`, `bn`, `de`, `es`, `fr`, `hi`, `ja`,
+    /// `ko`, `pt`, `ru`, `zh`).
+    pub language: String,
+}
+
+impl Default for UiConfig {
+    fn default() -> Self {
+        Self {
+            language: String::from("auto"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    pub ui: UiConfig,
     pub font: FontConfig,
     pub colors: ColorConfig,
     pub geometry: GeometryConfig,
@@ -264,6 +296,7 @@ impl Overrides {
 /// the spawner to read without doing work per frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedConfig {
+    pub language: String,
     pub font_family: String,
     pub font_size: u32,
     pub font_description: String,
@@ -291,6 +324,9 @@ pub struct ResolvedConfig {
     pub relay_unfocused_consent: bool,
     pub unfocused_grace_ms: u64,
     pub default_haven_ssh_profile: Option<String>,
+    pub allow_http_pairing: bool,
+    pub http_allowed_ips: Vec<String>,
+    pub haven_ca_cert: Option<PathBuf>,
     pub long_command_secs: u64,
     pub peer_relay_mode: PeerRelayMode,
     pub inbound_shade_allowlist: Vec<String>,
@@ -438,7 +474,20 @@ pub fn resolve(config: &Config, overrides: &Overrides) -> ResolvedConfig {
         .unwrap_or(config.geometry.initial_rows)
         .clamp(5, 200);
 
+    let language = {
+        let raw = config.ui.language.trim();
+        if raw.is_empty() || raw.eq_ignore_ascii_case("auto") {
+            String::from("auto")
+        } else if let Some(code) = crate::i18n::parse_locale_code(raw) {
+            code.to_owned()
+        } else {
+            eprintln!("warning: config ui.language {raw:?} is not supported; falling back to auto");
+            String::from("auto")
+        }
+    };
+
     ResolvedConfig {
+        language,
         font_description: format!("{family} {size}"),
         font_family: family,
         font_size: size,
@@ -520,6 +569,30 @@ pub fn resolve(config: &Config, overrides: &Overrides) -> ResolvedConfig {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned),
+        allow_http_pairing: config.peer.allow_http_pairing,
+        http_allowed_ips: config
+            .peer
+            .http_allowed_ips
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .filter(|entry| match crate::http_mcp::IpPrefix::parse(entry) {
+                Ok(_) => true,
+                Err(err) => {
+                    eprintln!("warning: config peer.http_allowed_ips entry skipped: {err}");
+                    false
+                }
+            })
+            .take(64)
+            .map(str::to_owned)
+            .collect(),
+        haven_ca_cert: config
+            .peer
+            .haven_ca_cert
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from),
         long_command_secs: config.notifications.long_command_secs.min(86_400),
         peer_relay_mode: parse_peer_relay_mode(&config.notifications.peer_relay_mode),
         inbound_shade_allowlist: {
@@ -822,6 +895,28 @@ scrollback_lines = 5000
             .set_modified(later)
             .unwrap();
         assert_ne!(file_mtime(&path), Some(first));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn peer_http_allowlist_and_pairing_toggle_parse_and_filter_invalid_entries() {
+        let dir = temp_dir("peer-http");
+        let path = write(
+            &dir,
+            r#"
+[peer]
+allow_http_pairing = false
+http_allowed_ips = ["100.64.0.0/10", "200::/7", "invalid-cidr/99"]
+"#,
+        );
+        let cfg = load_file(&path).expect("parse peer config");
+        assert!(!cfg.peer.allow_http_pairing);
+        let resolved = resolve(&cfg, &Overrides::default());
+        assert!(!resolved.allow_http_pairing);
+        assert_eq!(
+            resolved.http_allowed_ips,
+            vec![String::from("100.64.0.0/10"), String::from("200::/7")]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -126,6 +126,16 @@ impl MenuCategory {
             MenuCategory::View => "_View",
         }
     }
+
+    pub fn localized_label(self) -> &'static str {
+        match self {
+            MenuCategory::Session => crate::i18n::tr("menu_session"),
+            MenuCategory::Edit => crate::i18n::tr("menu_edit"),
+            MenuCategory::Pane => crate::i18n::tr("menu_pane"),
+            MenuCategory::Haven => crate::i18n::tr("menu_haven"),
+            MenuCategory::View => crate::i18n::tr("menu_view"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -144,6 +154,18 @@ pub struct ActionSpec {
 impl ActionSpec {
     pub fn gtk_detailed_name(&self) -> String {
         format!("win.{}", self.slug)
+    }
+
+    pub fn localized_title(&self) -> &'static str {
+        let key = format!("action_{}_title", self.slug.replace('-', "_"));
+        let val = crate::i18n::tr(&key);
+        if val.is_empty() { self.title } else { val }
+    }
+
+    pub fn localized_summary(&self) -> &'static str {
+        let key = format!("action_{}_summary", self.slug.replace('-', "_"));
+        let val = crate::i18n::tr(&key);
+        if val.is_empty() { self.summary } else { val }
     }
 }
 
@@ -212,7 +234,7 @@ pub const ACTIONS: &[ActionSpec] = &[
         default_accel: Some("<Control><Shift>y"),
         human_chord: "Ctrl+Shift+Y",
         in_context_menu: false,
-        summary: "Request a live OATH-TOTP code from the paired Haven limb and write it directly into the focused pane",
+        summary: "Request a live OATH-TOTP code from the paired Haven device and write it directly into the focused pane",
     },
     ActionSpec {
         id: ActionId::SplitRight,
@@ -421,7 +443,7 @@ pub const ACTIONS: &[ActionSpec] = &[
         default_accel: Some("<Control><Shift>h"),
         human_chord: "Ctrl+Shift+H",
         in_context_menu: true,
-        summary: "Focus or attach the active multiplexer session on the paired Haven limb",
+        summary: "Focus or attach the active multiplexer session on the paired Haven device",
     },
     ActionSpec {
         id: ActionId::PresentToPeer,
@@ -432,18 +454,18 @@ pub const ACTIONS: &[ActionSpec] = &[
         default_accel: None,
         human_chord: "",
         in_context_menu: false,
-        summary: "Send media, web/HTML/SVG/PDF, or clipboard text to the paired Haven limb",
+        summary: "Send media, web/HTML/SVG/PDF, or clipboard text to the paired Haven device",
     },
     ActionSpec {
         id: ActionId::PairHaven,
         slug: "pair-haven",
-        title: "Pair Haven Limb…",
+        title: "Pair Haven Device…",
         category: MenuCategory::Haven,
         consent_tier: ConsentTier::PolicyChange,
         default_accel: None,
         human_chord: "",
         in_context_menu: false,
-        summary: "Pair an outbound Haven HTTP MCP limb over loopback or an encrypted tunnel",
+        summary: "Pair a Haven device over an SSH forward or encrypted tunnel",
     },
     ActionSpec {
         id: ActionId::QuickTerminal,
@@ -487,7 +509,7 @@ pub const ACTIONS: &[ActionSpec] = &[
         default_accel: None,
         human_chord: "",
         in_context_menu: false,
-        summary: "Mark unread Haven limb and notification alerts as read",
+        summary: "Mark unread Haven device and notification alerts as read",
     },
     ActionSpec {
         id: ActionId::KeybindCheatsheet,
@@ -523,11 +545,13 @@ pub fn filter_palette(query: &str) -> Vec<&'static ActionSpec> {
         .iter()
         .filter(|s| {
             let hay = format!(
-                "{} {} {} {}",
+                "{} {} {} {} {} {}",
                 s.slug,
                 s.title.to_ascii_lowercase(),
+                s.localized_title().to_lowercase(),
                 s.human_chord.to_ascii_lowercase(),
-                s.summary.to_ascii_lowercase()
+                s.summary.to_ascii_lowercase(),
+                s.localized_summary().to_lowercase(),
             );
             terms.iter().all(|t| hay.contains(t))
         })
@@ -555,7 +579,7 @@ pub fn build_window_menubar_model() -> (gio::Menu, gio::Menu, gio::Menu, gio::Me
 
     let append_action = |menu: &gio::Menu, id: ActionId| {
         let a = spec(id);
-        menu.append(Some(a.title), Some(&a.gtk_detailed_name()));
+        menu.append(Some(a.localized_title()), Some(&a.gtk_detailed_name()));
     };
 
     for &cat in MenuCategory::ORDERED {
@@ -566,7 +590,7 @@ pub fn build_window_menubar_model() -> (gio::Menu, gio::Menu, gio::Menu, gio::Me
                 let sessions_sec = gio::Menu::new();
                 append_action(&sessions_sec, ActionId::NewTab);
                 append_action(&sessions_sec, ActionId::NewSession);
-                sessions_sec.append_submenu(Some("Open Session"), &sessions);
+                sessions_sec.append_submenu(Some(crate::i18n::tr("menu_open_session")), &sessions);
                 append_action(&sessions_sec, ActionId::OpenSessionGrid);
 
                 // Section 2: top-level windows and layout persistence.
@@ -606,9 +630,15 @@ pub fn build_window_menubar_model() -> (gio::Menu, gio::Menu, gio::Menu, gio::Me
                         continue;
                     }
                     if !seen_close {
-                        before.append(Some(action.title), Some(&action.gtk_detailed_name()));
+                        before.append(
+                            Some(action.localized_title()),
+                            Some(&action.gtk_detailed_name()),
+                        );
                     } else {
-                        after.append(Some(action.title), Some(&action.gtk_detailed_name()));
+                        after.append(
+                            Some(action.localized_title()),
+                            Some(&action.gtk_detailed_name()),
+                        );
                     }
                 }
                 submenu.append_section(None, &before);
@@ -630,11 +660,14 @@ pub fn build_window_menubar_model() -> (gio::Menu, gio::Menu, gio::Menu, gio::Me
             }
             MenuCategory::View => {
                 for action in ACTIONS.iter().filter(|a| a.category == MenuCategory::View) {
-                    submenu.append(Some(action.title), Some(&action.gtk_detailed_name()));
+                    submenu.append(
+                        Some(action.localized_title()),
+                        Some(&action.gtk_detailed_name()),
+                    );
                 }
             }
         }
-        root.append_submenu(Some(cat.label()), &submenu);
+        root.append_submenu(Some(cat.localized_label()), &submenu);
     }
     (root, sessions, session_close, pane_close)
 }
@@ -648,23 +681,23 @@ pub fn sync_close_menu_sections(
 ) {
     session_close.remove_all();
     let close_tab_lbl = if tab_attached {
-        "Close Tab (session keeps running)"
+        crate::i18n::tr("menu_close_tab_keeps_running")
     } else {
-        "Close Tab"
+        crate::i18n::tr("menu_close_tab")
     };
     let close_win_lbl = if window_has_mux {
-        "Close Window (sessions keep running)"
+        crate::i18n::tr("menu_close_window_keeps_running")
     } else {
-        "Close Window"
+        crate::i18n::tr("menu_close_window")
     };
     session_close.append(Some(close_tab_lbl), Some("win.close-tab"));
     session_close.append(Some(close_win_lbl), Some("win.close-window"));
 
     pane_close.remove_all();
     let close_pane_lbl = if pane_attached {
-        "Close Pane (session keeps running)"
+        crate::i18n::tr("menu_close_pane_keeps_running")
     } else {
-        "Close Pane"
+        crate::i18n::tr("menu_close_pane")
     };
     pane_close.append(Some(close_pane_lbl), Some("win.close-pane"));
 }
@@ -721,9 +754,21 @@ pub fn build_tab_menu_model(attached: bool, tab: u64) -> gio::Menu {
     // Session identity first.
     if attached {
         let identity = gio::Menu::new();
-        targeted(&identity, "Rename Session…", RENAME_TAB_TARGET);
-        targeted(&identity, "Copy Session Name", COPY_NAME_TAB_TARGET);
-        targeted(&identity, "Hand Off Session to Haven", HANDOFF_TAB_TARGET);
+        targeted(
+            &identity,
+            crate::i18n::tr("menu_tab_rename_session"),
+            RENAME_TAB_TARGET,
+        );
+        targeted(
+            &identity,
+            crate::i18n::tr("menu_tab_copy_session_name"),
+            COPY_NAME_TAB_TARGET,
+        );
+        targeted(
+            &identity,
+            crate::i18n::tr("menu_tab_handoff_session"),
+            HANDOFF_TAB_TARGET,
+        );
         menu.append_section(None, &identity);
     }
 
@@ -732,20 +777,28 @@ pub fn build_tab_menu_model(attached: bool, tab: u64) -> gio::Menu {
     // "Close Tab" because closing the tab exits the shell.
     let views = gio::Menu::new();
     let close_label = if attached {
-        "Close Tab (session keeps running)"
+        crate::i18n::tr("menu_close_tab_keeps_running")
     } else {
-        "Close Tab"
+        crate::i18n::tr("menu_close_tab")
     };
     targeted(&views, close_label, CLOSE_TAB_TARGET);
     // Not "Detach": to a tmux user that means detaching a CLIENT, while this
     // moves a pane to another window.
-    targeted(&views, "Move to New Window", DETACH_TAB_TARGET);
+    targeted(
+        &views,
+        crate::i18n::tr("menu_tab_move_to_new_window"),
+        DETACH_TAB_TARGET,
+    );
     menu.append_section(None, &views);
 
     // Ending the SESSION is destructive and sits apart, behind a confirmation.
     if attached {
         let danger = gio::Menu::new();
-        targeted(&danger, "End Session…", END_TAB_TARGET);
+        targeted(
+            &danger,
+            crate::i18n::tr("menu_tab_end_session"),
+            END_TAB_TARGET,
+        );
         menu.append_section(None, &danger);
     }
     menu
@@ -762,7 +815,7 @@ pub fn populate_sessions_menu(menu: &gio::Menu, inventory: &crate::mux::MuxInven
             None => session.name.clone(),
         };
         let label = if session.exited {
-            format!("{label} (exited)")
+            crate::i18n::tr_fmt("menu_session_exited_suffix", &[("label", &label)])
         } else {
             label
         };
@@ -776,9 +829,15 @@ pub fn populate_sessions_menu(menu: &gio::Menu, inventory: &crate::mux::MuxInven
     }
     if listed.is_empty() {
         // No action, so GTK renders it insensitive rather than clickable.
-        menu.append_item(&gio::MenuItem::new(Some("No sessions found"), None));
+        menu.append_item(&gio::MenuItem::new(
+            Some(crate::i18n::tr("menu_sessions_empty")),
+            None,
+        ));
     }
-    let picker = gio::MenuItem::new(Some("Browse All Sessions…"), Some("win.session-picker"));
+    let picker = gio::MenuItem::new(
+        Some(crate::i18n::tr("menu_sessions_browse_all")),
+        Some("win.session-picker"),
+    );
     menu.append_item(&picker);
 }
 
@@ -790,9 +849,9 @@ pub fn build_context_menu_model_for_pane(attached: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     for action in ACTIONS.iter().filter(|a| a.in_context_menu) {
         let label = if action.id == ActionId::ClosePane && attached {
-            "Close Pane (session keeps running)"
+            crate::i18n::tr("menu_close_pane_keeps_running")
         } else {
-            action.title
+            action.localized_title()
         };
         menu.append(Some(label), Some(&action.gtk_detailed_name()));
     }

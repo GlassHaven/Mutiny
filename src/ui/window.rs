@@ -48,6 +48,8 @@ struct MutinyWindowInner {
     pairing_label: gtk4::Label,
     pairing_mode_dropdown: gtk4::DropDown,
     active_pairing_id: Cell<Option<u64>>,
+    shared_offer_bar: gtk4::Box,
+    shared_offer_label: gtk4::Label,
     consent_bar: gtk4::Box,
     consent_label: gtk4::Label,
     send_haven_btn: gtk4::Button,
@@ -177,6 +179,7 @@ impl MutinyWindow {
                 "win.keybind-cheatsheet",
                 "Keybind Cheatsheet (Ctrl+Shift+?)",
             ),
+            ("☰", "win.toggle-menubar", "Toggle Menu Bar (Ctrl+Shift+M)"),
         ] {
             ensure_compact_toolbar_css();
             let btn = make_action_button(glyph, action, tip);
@@ -247,21 +250,44 @@ impl MutinyWindow {
         pairing_bar.append(&pairing_label);
 
         let pairing_mode_dropdown = gtk4::DropDown::from_strings(&[
-            "Prompt / Standing Policy",
-            "Session Trusted (Paired)",
-            "Observe Only",
+            crate::i18n::tr("bar_pair_mode_ask"),
+            crate::i18n::tr("bar_pair_mode_paired"),
+            crate::i18n::tr("bar_pair_mode_observe"),
         ]);
         pairing_mode_dropdown.set_selected(0);
         pairing_mode_dropdown.set_can_focus(false);
         pairing_bar.append(&pairing_mode_dropdown);
 
-        let pair_approve_btn = gtk4::Button::with_label("Pair");
+        let pair_approve_btn = gtk4::Button::with_label(crate::i18n::tr("common_pair"));
         pair_approve_btn.add_css_class("suggested-action");
         pair_approve_btn.set_can_focus(false);
-        let pair_deny_btn = gtk4::Button::with_label("Deny");
+        let pair_deny_btn = gtk4::Button::with_label(crate::i18n::tr("common_deny"));
         pair_deny_btn.set_can_focus(false);
         pairing_bar.append(&pair_approve_btn);
         pairing_bar.append(&pair_deny_btn);
+
+        // Offer-only bar when an unpaired Haven instance advertises on a shared tmux session
+        let shared_offer_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        shared_offer_bar.set_margin_start(8);
+        shared_offer_bar.set_margin_end(8);
+        shared_offer_bar.set_margin_top(4);
+        shared_offer_bar.set_margin_bottom(4);
+        shared_offer_bar.set_visible(false);
+
+        let shared_offer_label = gtk4::Label::new(None);
+        shared_offer_label.set_hexpand(true);
+        shared_offer_label.set_xalign(0.0);
+        shared_offer_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        shared_offer_bar.append(&shared_offer_label);
+
+        let shared_offer_pair_btn = gtk4::Button::with_label(crate::i18n::tr("common_pair"));
+        shared_offer_pair_btn.add_css_class("suggested-action");
+        shared_offer_pair_btn.set_can_focus(false);
+        let shared_offer_dismiss_btn =
+            gtk4::Button::with_label(crate::i18n::tr("bar_haven_auth_dismiss"));
+        shared_offer_dismiss_btn.set_can_focus(false);
+        shared_offer_bar.append(&shared_offer_pair_btn);
+        shared_offer_bar.append(&shared_offer_dismiss_btn);
 
         // Non-injectable Consent Bar for Tier-2 agent actions in `ask` mode
         let consent_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -276,14 +302,14 @@ impl MutinyWindow {
         consent_label.set_xalign(0.0);
         consent_bar.append(&consent_label);
 
-        let send_haven_btn = gtk4::Button::with_label("Send to Haven");
+        let send_haven_btn = gtk4::Button::with_label(crate::i18n::tr("bar_consent_send_haven"));
         send_haven_btn.set_can_focus(false);
         send_haven_btn.set_visible(false);
-        let allow_once_btn = gtk4::Button::with_label("Allow Once");
+        let allow_once_btn = gtk4::Button::with_label(crate::i18n::tr("bar_consent_allow_once"));
         allow_once_btn.set_can_focus(false);
-        let allow_sess_btn = gtk4::Button::with_label("Allow Session");
+        let allow_sess_btn = gtk4::Button::with_label(crate::i18n::tr("bar_consent_allow_session"));
         allow_sess_btn.set_can_focus(false);
-        let deny_btn = gtk4::Button::with_label("Deny");
+        let deny_btn = gtk4::Button::with_label(crate::i18n::tr("common_deny"));
         deny_btn.set_can_focus(false);
         consent_bar.append(&send_haven_btn);
         consent_bar.append(&allow_once_btn);
@@ -309,15 +335,18 @@ impl MutinyWindow {
         haven_auth_entry.set_width_chars(20);
         haven_auth_bar.append(&haven_auth_entry);
 
-        let haven_auth_remember = gtk4::CheckButton::with_label("Remember on Haven");
+        let haven_auth_remember =
+            gtk4::CheckButton::with_label(crate::i18n::tr("bar_haven_auth_remember"));
         haven_auth_remember.set_active(false);
         haven_auth_remember.set_can_focus(false);
         haven_auth_bar.append(&haven_auth_remember);
 
-        let haven_auth_unlock_btn = gtk4::Button::with_label("Unlock");
+        let haven_auth_unlock_btn =
+            gtk4::Button::with_label(crate::i18n::tr("bar_haven_auth_unlock"));
         haven_auth_unlock_btn.add_css_class("suggested-action");
         haven_auth_unlock_btn.set_can_focus(false);
-        let haven_auth_dismiss_btn = gtk4::Button::with_label("Dismiss");
+        let haven_auth_dismiss_btn =
+            gtk4::Button::with_label(crate::i18n::tr("bar_haven_auth_dismiss"));
         haven_auth_dismiss_btn.set_can_focus(false);
         haven_auth_bar.append(&haven_auth_unlock_btn);
         haven_auth_bar.append(&haven_auth_dismiss_btn);
@@ -333,7 +362,7 @@ impl MutinyWindow {
         let notice_label = gtk4::Label::new(None);
         notice_label.set_hexpand(true);
         notice_label.set_xalign(0.0);
-        let ack_btn = gtk4::Button::with_label("Acknowledge");
+        let ack_btn = gtk4::Button::with_label(crate::i18n::tr("bar_notice_ack"));
         ack_btn.set_can_focus(false);
         notice_bar.append(&notice_label);
         notice_bar.append(&ack_btn);
@@ -349,7 +378,7 @@ impl MutinyWindow {
 
         let search_entry = gtk4::SearchEntry::new();
         search_entry.set_hexpand(true);
-        search_entry.set_placeholder_text(Some("Search scrollback…"));
+        search_entry.set_placeholder_text(Some(crate::i18n::tr("bar_search_placeholder")));
         search_bar.append(&search_entry);
 
         let search_status = gtk4::Label::new(None);
@@ -357,13 +386,13 @@ impl MutinyWindow {
         search_bar.append(&search_status);
 
         let search_prev = gtk4::Button::with_label("↑");
-        search_prev.set_tooltip_text(Some("Previous match (Shift+Enter)"));
+        search_prev.set_tooltip_text(Some(crate::i18n::tr("bar_search_prev_tooltip")));
         search_prev.set_can_focus(false);
         let search_next = gtk4::Button::with_label("↓");
-        search_next.set_tooltip_text(Some("Next match (Enter)"));
+        search_next.set_tooltip_text(Some(crate::i18n::tr("bar_search_next_tooltip")));
         search_next.set_can_focus(false);
         let search_close = gtk4::Button::with_label("✕");
-        search_close.set_tooltip_text(Some("Close search (Escape)"));
+        search_close.set_tooltip_text(Some(crate::i18n::tr("bar_search_close_tooltip")));
         search_close.set_can_focus(false);
         search_bar.append(&search_prev);
         search_bar.append(&search_next);
@@ -420,6 +449,7 @@ impl MutinyWindow {
         root_vbox.append(&menubar);
         root_vbox.append(&chrome_bar);
         root_vbox.append(&pairing_bar);
+        root_vbox.append(&shared_offer_bar);
         root_vbox.append(&consent_bar);
         root_vbox.append(&haven_auth_bar);
         root_vbox.append(&notice_bar);
@@ -446,6 +476,8 @@ impl MutinyWindow {
                 pairing_label,
                 pairing_mode_dropdown,
                 active_pairing_id: Cell::new(None),
+                shared_offer_bar,
+                shared_offer_label,
                 consent_bar,
                 consent_label,
                 send_haven_btn: send_haven_btn.clone(),
@@ -487,6 +519,8 @@ impl MutinyWindow {
             &limb_popover_box,
         );
         this.wire_search_bar(&search_prev, &search_next, &search_close);
+        this.wire_shared_offer_bar(&shared_offer_pair_btn, &shared_offer_dismiss_btn);
+        this.wire_browser_tab_shortcuts();
         this.register_window_actions(&controller);
 
         let ctrl_weak = Rc::downgrade(&controller);
@@ -703,6 +737,110 @@ impl MutinyWindow {
             }
         });
         self.inner.search_entry.add_controller(keys);
+    }
+
+    fn wire_shared_offer_bar(&self, pair_btn: &gtk4::Button, dismiss_btn: &gtk4::Button) {
+        {
+            let inner_weak = Rc::downgrade(&self.inner);
+            pair_btn.connect_clicked(move |_| {
+                if let Some(inner) = inner_weak.upgrade()
+                    && let Some(ctrl) = inner.controller.upgrade()
+                    && let Err(err) = ctrl.accept_shared_pair_offer()
+                {
+                    eprintln!("warning: shared-session pairing failed: {err}");
+                }
+            });
+        }
+        {
+            let inner_weak = Rc::downgrade(&self.inner);
+            dismiss_btn.connect_clicked(move |_| {
+                if let Some(inner) = inner_weak.upgrade()
+                    && let Some(ctrl) = inner.controller.upgrade()
+                {
+                    ctrl.dismiss_shared_pair_offer();
+                }
+            });
+        }
+    }
+
+    /// Familiar browser-style tab shortcuts (`Ctrl+Tab` / `Ctrl+Shift+Tab`,
+    /// `Ctrl+PageDown` / `Ctrl+PageUp`, and `Alt+1..9` where `Alt+9` jumps to
+    /// the last tab). Registered at `Capture` phase on the window so they fire
+    /// before the terminal PTY consumes Tab or Alt+digit, while passing through
+    /// unchanged when only a single tab is open.
+    fn wire_browser_tab_shortcuts(&self) {
+        let keys = gtk4::EventControllerKey::new();
+        keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let inner_weak = Rc::downgrade(&self.inner);
+        keys.connect_key_pressed(move |_, keyval, _, state| {
+            let Some(inner) = inner_weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            let Some(ctrl) = inner.controller.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            let mods = state
+                & (gdk::ModifierType::CONTROL_MASK
+                    | gdk::ModifierType::SHIFT_MASK
+                    | gdk::ModifierType::ALT_MASK
+                    | gdk::ModifierType::SUPER_MASK
+                    | gdk::ModifierType::META_MASK);
+            let win_id = inner.window_id;
+            let tab_count = ctrl
+                .workspace
+                .borrow()
+                .window(win_id)
+                .map(|w| w.tabs.len())
+                .unwrap_or(0);
+            if tab_count <= 1 {
+                return glib::Propagation::Proceed;
+            }
+            if mods == gdk::ModifierType::CONTROL_MASK {
+                match keyval {
+                    gdk::Key::Tab
+                    | gdk::Key::KP_Tab
+                    | gdk::Key::Page_Down
+                    | gdk::Key::KP_Page_Down
+                        if ctrl.cycle_tab(win_id, true) =>
+                    {
+                        return glib::Propagation::Stop;
+                    }
+                    gdk::Key::Page_Up | gdk::Key::KP_Page_Up if ctrl.cycle_tab(win_id, false) => {
+                        return glib::Propagation::Stop;
+                    }
+                    _ => {}
+                }
+            } else if mods == (gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK) {
+                match keyval {
+                    gdk::Key::Tab | gdk::Key::ISO_Left_Tab | gdk::Key::KP_Tab
+                        if ctrl.cycle_tab(win_id, false) =>
+                    {
+                        return glib::Propagation::Stop;
+                    }
+                    _ => {}
+                }
+            } else if mods == gdk::ModifierType::ALT_MASK {
+                let num = match keyval {
+                    gdk::Key::_1 | gdk::Key::KP_1 => Some(1),
+                    gdk::Key::_2 | gdk::Key::KP_2 => Some(2),
+                    gdk::Key::_3 | gdk::Key::KP_3 => Some(3),
+                    gdk::Key::_4 | gdk::Key::KP_4 => Some(4),
+                    gdk::Key::_5 | gdk::Key::KP_5 => Some(5),
+                    gdk::Key::_6 | gdk::Key::KP_6 => Some(6),
+                    gdk::Key::_7 | gdk::Key::KP_7 => Some(7),
+                    gdk::Key::_8 | gdk::Key::KP_8 => Some(8),
+                    gdk::Key::_9 | gdk::Key::KP_9 => Some(9),
+                    _ => None,
+                };
+                if let Some(n) = num
+                    && ctrl.select_tab_by_number(win_id, n)
+                {
+                    return glib::Propagation::Stop;
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        self.inner.gtk_window.add_controller(keys);
     }
 
     pub fn show_search_bar(&self) {
@@ -1419,8 +1557,10 @@ impl MutinyWindow {
                 self.inner.active_pairing_id.set(Some(pid));
                 self.inner.pairing_mode_dropdown.set_selected(0);
             }
-            self.inner.pairing_label.set_text(&format!(
-                "Pair inbound MCP client '{client_name}' from {remote_addr}?"
+            let addr_str = remote_addr.to_string();
+            self.inner.pairing_label.set_text(&crate::i18n::tr_fmt(
+                "bar_pair_prompt",
+                &[("client", &client_name), ("addr", &addr_str)],
             ));
             self.inner.pairing_bar.set_visible(true);
         } else {
@@ -1428,10 +1568,25 @@ impl MutinyWindow {
             self.inner.pairing_bar.set_visible(false);
         }
 
+        if let Some(offer) = ctrl.active_shared_pair_offer() {
+            self.inner.shared_offer_label.set_text(&crate::i18n::tr_fmt(
+                "bar_shared_offer_prompt",
+                &[
+                    ("label", &offer.label),
+                    ("session", &offer.session_name),
+                    ("url", &offer.url),
+                ],
+            ));
+            self.inner.shared_offer_bar.set_visible(true);
+        } else {
+            self.inner.shared_offer_bar.set_visible(false);
+        }
+
         if let Some(agent_name) = ctrl.active_agent_badge() {
-            self.inner
-                .agent_badge_btn
-                .set_label(&format!("Agent: {agent_name}"));
+            self.inner.agent_badge_btn.set_label(&crate::i18n::tr_fmt(
+                "bar_agent_badge",
+                &[("name", &agent_name)],
+            ));
             self.inner.agent_badge_btn.set_visible(true);
         } else {
             self.inner.agent_badge_btn.set_visible(false);
@@ -1450,17 +1605,27 @@ impl MutinyWindow {
                 .set_visible(can_relay || already_relayed);
             self.inner.send_haven_btn.set_sensitive(!already_relayed);
             self.inner.send_haven_btn.set_label(if already_relayed {
-                "Sent to Haven…"
+                crate::i18n::tr("bar_consent_sent_haven")
             } else {
-                "Send to Haven"
+                crate::i18n::tr("bar_consent_send_haven")
             });
             let tier_label = match tier {
-                crate::action::ConsentTier::Irreversible => "Tier-4 irreversible",
-                crate::action::ConsentTier::PolicyChange => "PolicyChange",
-                _ => "Tier-2",
+                crate::action::ConsentTier::Irreversible => {
+                    crate::i18n::tr("bar_consent_tier_irreversible")
+                }
+                crate::action::ConsentTier::PolicyChange => {
+                    crate::i18n::tr("bar_consent_tier_policy")
+                }
+                _ => crate::i18n::tr("bar_consent_tier_act"),
             };
-            self.inner.consent_label.set_text(&format!(
-                "Agent '{client}' requests {tier_label} '{verb}' {detail}"
+            self.inner.consent_label.set_text(&crate::i18n::tr_fmt(
+                "bar_consent_prompt",
+                &[
+                    ("client", &client),
+                    ("tier", tier_label),
+                    ("verb", &verb),
+                    ("detail", &detail),
+                ],
             ));
             self.inner.consent_bar.set_visible(true);
         } else {
@@ -1478,16 +1643,20 @@ impl MutinyWindow {
                 self.inner.haven_auth_remember.set_active(false);
             }
             let secret_kind = if prompt.requires_passphrase {
-                "SSH key passphrase"
+                crate::i18n::tr("bar_haven_auth_passphrase")
             } else {
-                "host password"
+                crate::i18n::tr("bar_haven_auth_password")
             };
             self.inner
                 .haven_auth_entry
                 .set_placeholder_text(Some(secret_kind));
-            self.inner.haven_auth_label.set_text(&format!(
-                "Haven '{peer_label}' needs {secret_kind} for '{}'",
-                prompt.label
+            self.inner.haven_auth_label.set_text(&crate::i18n::tr_fmt(
+                "bar_haven_auth_prompt",
+                &[
+                    ("peer", &peer_label),
+                    ("kind", secret_kind),
+                    ("profile", &prompt.label),
+                ],
             ));
             self.inner.haven_auth_bar.set_visible(true);
         } else {
@@ -1514,9 +1683,11 @@ impl MutinyWindow {
                 })
         };
         if let Some((pid, msg)) = active_notice {
-            self.inner
-                .notice_label
-                .set_text(&format!("Pane {pid} notice: {msg}"));
+            let pane_str = pid.to_string();
+            self.inner.notice_label.set_text(&crate::i18n::tr_fmt(
+                "bar_notice_label",
+                &[("pane", &pane_str), ("message", &msg)],
+            ));
             self.inner.notice_bar.set_visible(true);
         } else {
             self.inner.notice_bar.set_visible(false);
@@ -1638,8 +1809,8 @@ impl MutinyWindow {
         }
         let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         buttons.set_halign(gtk4::Align::End);
-        let cancel = gtk4::Button::with_label("Cancel");
-        let ok = gtk4::Button::with_label("OK");
+        let cancel = gtk4::Button::with_label(crate::i18n::tr("common_cancel"));
+        let ok = gtk4::Button::with_label(crate::i18n::tr("common_ok"));
         ok.add_css_class("suggested-action");
         buttons.append(&cancel);
         buttons.append(&ok);
@@ -1700,19 +1871,27 @@ impl MutinyWindow {
             return;
         };
         let old = session.name.clone();
-        let prompt = format!("New name for {} session:", session.kind.label());
+        let prompt = crate::i18n::tr_fmt("dialog_rename_prompt", &[("kind", session.kind.label())]);
         let ctrl_ok = Rc::downgrade(&ctrl);
         let win_id = self.inner.window_id;
         let initial = old.clone();
-        self.name_prompt("Rename Session", &prompt, &initial, None, move |new| {
-            if let Some(c) = ctrl_ok.upgrade()
-                && let Err(err) = c.rename_session(session.kind, &old, new, session.host.as_deref())
-            {
-                let msg = format!("failed to rename session: {err}");
-                eprintln!("{msg}");
-                c.surface_window_notice(Some(win_id), msg);
-            }
-        });
+        self.name_prompt(
+            crate::i18n::tr("dialog_rename_title"),
+            &prompt,
+            &initial,
+            None,
+            move |new| {
+                if let Some(c) = ctrl_ok.upgrade()
+                    && let Err(err) =
+                        c.rename_session(session.kind, &old, new, session.host.as_deref())
+                {
+                    let err_s = err.to_string();
+                    let msg = crate::i18n::tr_fmt("dialog_rename_error", &[("err", &err_s)]);
+                    eprintln!("{msg}");
+                    c.surface_window_notice(Some(win_id), msg);
+                }
+            },
+        );
     }
 
     /// Confirm before ENDING a session. Closing a tab only ends this client;
@@ -1738,7 +1917,7 @@ impl MutinyWindow {
             .transient_for(&self.inner.gtk_window)
             .modal(true)
             .destroy_with_parent(true)
-            .title("End Session")
+            .title(crate::i18n::tr("dialog_end_session_title"))
             .default_width(460)
             .build();
         let vbox = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
@@ -1747,25 +1926,27 @@ impl MutinyWindow {
         vbox.set_margin_start(14);
         vbox.set_margin_end(14);
         let heading = gtk4::Label::new(None);
+        let escaped_name = glib::markup_escape_text(&session.name);
         heading.set_markup(&format!(
-            "<b>End {} session \"{}\"?</b>",
-            session.kind.label(),
-            glib::markup_escape_text(&session.name)
+            "<b>{}</b>",
+            crate::i18n::tr_fmt(
+                "dialog_end_session_heading",
+                &[("kind", session.kind.label()), ("name", &escaped_name)]
+            )
         ));
         heading.set_xalign(0.0);
         vbox.append(&heading);
-        let body = gtk4::Label::new(Some(&format!(
-            "On {where_}. Everything running inside this session stops, including \
-             anything in other windows or on other devices.\n\n\
-             Closing the tab instead would leave it running."
+        let body = gtk4::Label::new(Some(&crate::i18n::tr_fmt(
+            "dialog_end_session_body",
+            &[("location", &where_)],
         )));
         body.set_xalign(0.0);
         body.set_wrap(true);
         vbox.append(&body);
         let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         buttons.set_halign(gtk4::Align::End);
-        let cancel = gtk4::Button::with_label("Keep It Running");
-        let end = gtk4::Button::with_label("End Session");
+        let cancel = gtk4::Button::with_label(crate::i18n::tr("dialog_end_session_keep"));
+        let end = gtk4::Button::with_label(crate::i18n::tr("dialog_end_session_confirm"));
         end.add_css_class("destructive-action");
         buttons.append(&cancel);
         buttons.append(&end);
@@ -1817,15 +1998,16 @@ impl MutinyWindow {
         for b in [&tmux_btn, &zellij_btn, &none_btn] {
             extra.append(b);
         }
-        let in_window = gtk4::CheckButton::with_label("open in a new window");
+        let in_window =
+            gtk4::CheckButton::with_label(crate::i18n::tr("dialog_new_session_in_window"));
         extra.append(&in_window);
 
         let ctrl_ok = Rc::downgrade(&ctrl);
         let win_self = self.clone();
         let win_id = self.inner.window_id;
         self.name_prompt(
-            "New Session",
-            "Session name (ignored for none):",
+            crate::i18n::tr("dialog_new_session_title"),
+            crate::i18n::tr("dialog_new_session_prompt"),
             &suggested,
             Some(extra),
             move |name| {
@@ -1853,7 +2035,8 @@ impl MutinyWindow {
                     return;
                 }
                 if let Err(err) = c.new_session(kind, Some(name.to_owned()), mode, Some(win_id)) {
-                    let msg = format!("failed to create session: {err}");
+                    let err_s = err.to_string();
+                    let msg = crate::i18n::tr_fmt("dialog_new_session_error", &[("err", &err_s)]);
                     eprintln!("{msg}");
                     c.surface_window_notice(Some(win_id), msg);
                 }
@@ -1873,7 +2056,7 @@ impl MutinyWindow {
             .transient_for(&self.inner.gtk_window)
             .modal(true)
             .destroy_with_parent(true)
-            .title("Session Already Exists")
+            .title(crate::i18n::tr("dialog_existing_session_title"))
             .default_width(440)
             .build();
         let vbox = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
@@ -1882,25 +2065,28 @@ impl MutinyWindow {
         vbox.set_margin_start(14);
         vbox.set_margin_end(14);
         let heading = gtk4::Label::new(None);
+        let escaped_name = glib::markup_escape_text(&name);
         heading.set_markup(&format!(
-            "<b>{} session \"{}\" already exists</b>",
-            kind.label(),
-            glib::markup_escape_text(&name)
+            "<b>{}</b>",
+            crate::i18n::tr_fmt(
+                "dialog_existing_session_heading",
+                &[("kind", kind.label()), ("name", &escaped_name)]
+            )
         ));
         heading.set_xalign(0.0);
         vbox.append(&heading);
-        let body = gtk4::Label::new(Some(&format!(
-            "A {} session named \"{name}\" is already running on this machine. \
-             Open the existing session instead?",
-            kind.label()
+        let body = gtk4::Label::new(Some(&crate::i18n::tr_fmt(
+            "dialog_existing_session_body",
+            &[("kind", kind.label()), ("name", &name)],
         )));
         body.set_xalign(0.0);
         body.set_wrap(true);
         vbox.append(&body);
         let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         buttons.set_halign(gtk4::Align::End);
-        let cancel = gtk4::Button::with_label("Cancel");
-        let open_existing = gtk4::Button::with_label("Open Existing Session");
+        let cancel = gtk4::Button::with_label(crate::i18n::tr("common_cancel"));
+        let open_existing =
+            gtk4::Button::with_label(crate::i18n::tr("dialog_existing_session_open"));
         open_existing.add_css_class("suggested-action");
         buttons.append(&cancel);
         buttons.append(&open_existing);
@@ -1920,7 +2106,8 @@ impl MutinyWindow {
                 if let Some(c) = ctrl.upgrade()
                     && let Err(err) = c.open_session(kind, &name, None, mode, Some(win_id), None)
                 {
-                    let msg = format!("failed to open session: {err}");
+                    let err_s = err.to_string();
+                    let msg = crate::i18n::tr_fmt("dialog_open_session_error", &[("err", &err_s)]);
                     eprintln!("{msg}");
                     c.surface_window_notice(Some(win_id), msg);
                 }
@@ -1944,7 +2131,7 @@ impl MutinyWindow {
             .transient_for(&self.inner.gtk_window)
             .modal(true)
             .destroy_with_parent(true)
-            .title("Settings")
+            .title(crate::i18n::tr("settings_title"))
             .default_width(560)
             .default_height(620)
             .build();
@@ -2014,14 +2201,56 @@ impl MutinyWindow {
                 .push(Box::new(move |cfg| set(cfg, c.is_active())));
         };
 
-        heading("Font");
+        heading(crate::i18n::tr("settings_section_language"));
+        {
+            let mut lang_labels: Vec<&str> =
+                Vec::with_capacity(1 + crate::i18n::SUPPORTED_LOCALES.len());
+            lang_labels.push(crate::i18n::tr("settings_language_auto"));
+            for info in crate::i18n::SUPPORTED_LOCALES {
+                lang_labels.push(info.native_name);
+            }
+            let lang_drop = gtk4::DropDown::from_strings(&lang_labels);
+            let cur_lang = current.ui.language.trim();
+            let sel_idx = if cur_lang.is_empty() || cur_lang.eq_ignore_ascii_case("auto") {
+                0
+            } else {
+                crate::i18n::parse_locale_code(cur_lang)
+                    .and_then(|code| {
+                        crate::i18n::SUPPORTED_LOCALES
+                            .iter()
+                            .position(|info| info.code == code)
+                            .map(|i| (i + 1) as u32)
+                    })
+                    .unwrap_or(0)
+            };
+            lang_drop.set_selected(sel_idx);
+            let lang_lbl = gtk4::Label::new(Some(crate::i18n::tr("settings_language_label")));
+            lang_lbl.set_xalign(0.0);
+            grid.attach(&lang_lbl, 0, row.get(), 1, 1);
+            grid.attach(&lang_drop, 1, row.get(), 1, 1);
+            row.set(row.get() + 1);
+            let lang_drop = lang_drop.clone();
+            setters.borrow_mut().push(Box::new(move |c| {
+                let idx = lang_drop.selected() as usize;
+                c.ui.language = if idx == 0 {
+                    String::from("auto")
+                } else {
+                    crate::i18n::SUPPORTED_LOCALES
+                        .get(idx - 1)
+                        .map(|info| info.code.to_owned())
+                        .unwrap_or_else(|| String::from("auto"))
+                };
+            }));
+        }
+
+        heading(crate::i18n::tr("settings_section_font"));
         entry(
-            "Family",
+            crate::i18n::tr("settings_font_family"),
             &current.font.family,
             Box::new(|c, v| c.font.family = v),
         );
         spin(
-            "Size",
+            crate::i18n::tr("settings_font_size"),
             current.font.size as f64,
             6.0,
             72.0,
@@ -2029,36 +2258,37 @@ impl MutinyWindow {
             Box::new(|c, v| c.font.size = v as u32),
         );
 
-        heading("Colors (#rrggbb)");
+        heading(crate::i18n::tr("settings_section_colors"));
         entry(
-            "Background",
+            crate::i18n::tr("settings_color_background"),
             &current.colors.background,
             Box::new(|c, v| c.colors.background = v),
         );
         entry(
-            "Foreground",
+            crate::i18n::tr("settings_color_foreground"),
             &current.colors.foreground,
             Box::new(|c, v| c.colors.foreground = v),
         );
         entry(
-            "Cursor",
+            crate::i18n::tr("settings_color_cursor"),
             &current.colors.cursor,
             Box::new(|c, v| c.colors.cursor = v),
         );
         entry(
-            "Selection",
+            crate::i18n::tr("settings_color_selection"),
             &current.colors.selection,
             Box::new(|c, v| c.colors.selection = v),
         );
         entry(
-            "Accent",
+            crate::i18n::tr("settings_color_accent"),
             &current.colors.accent,
             Box::new(|c, v| c.colors.accent = v),
         );
         for i in 0..16 {
             let value = current.colors.palette.get(i).cloned().unwrap_or_default();
+            let idx_str = i.to_string();
             entry(
-                &format!("ANSI {i}"),
+                &crate::i18n::tr_fmt("settings_color_ansi", &[("index", &idx_str)]),
                 &value,
                 Box::new(move |c, v| {
                     while c.colors.palette.len() < 16 {
@@ -2069,9 +2299,9 @@ impl MutinyWindow {
             );
         }
 
-        heading("Geometry");
+        heading(crate::i18n::tr("settings_section_geometry"));
         spin(
-            "Initial columns",
+            crate::i18n::tr("settings_geometry_cols"),
             current.geometry.initial_cols as f64,
             20.0,
             500.0,
@@ -2079,7 +2309,7 @@ impl MutinyWindow {
             Box::new(|c, v| c.geometry.initial_cols = v as usize),
         );
         spin(
-            "Initial rows",
+            crate::i18n::tr("settings_geometry_rows"),
             current.geometry.initial_rows as f64,
             5.0,
             200.0,
@@ -2087,7 +2317,7 @@ impl MutinyWindow {
             Box::new(|c, v| c.geometry.initial_rows = v as usize),
         );
         spin(
-            "Window width",
+            crate::i18n::tr("settings_geometry_width"),
             current.geometry.window_width as f64,
             320.0,
             7680.0,
@@ -2095,7 +2325,7 @@ impl MutinyWindow {
             Box::new(|c, v| c.geometry.window_width = v as i32),
         );
         spin(
-            "Window height",
+            crate::i18n::tr("settings_geometry_height"),
             current.geometry.window_height as f64,
             200.0,
             4320.0,
@@ -2103,7 +2333,7 @@ impl MutinyWindow {
             Box::new(|c, v| c.geometry.window_height = v as i32),
         );
         spin(
-            "Padding px",
+            crate::i18n::tr("settings_geometry_padding"),
             current.geometry.padding_px as f64,
             0.0,
             64.0,
@@ -2111,7 +2341,7 @@ impl MutinyWindow {
             Box::new(|c, v| c.geometry.padding_px = v as f32),
         );
         spin(
-            "Tab strip max height px",
+            crate::i18n::tr("settings_geometry_tab_strip_max"),
             current.geometry.tab_strip_max_height_px as f64,
             32.0,
             600.0,
@@ -2119,9 +2349,9 @@ impl MutinyWindow {
             Box::new(|c, v| c.geometry.tab_strip_max_height_px = v as i32),
         );
 
-        heading("Terminal");
+        heading(crate::i18n::tr("settings_section_terminal"));
         spin(
-            "Scrollback lines",
+            crate::i18n::tr("settings_terminal_scrollback"),
             current.terminal.scrollback_lines as f64,
             0.0,
             1_000_000.0,
@@ -2129,14 +2359,14 @@ impl MutinyWindow {
             Box::new(|c, v| c.terminal.scrollback_lines = v as usize),
         );
 
-        heading("Sessions");
+        heading(crate::i18n::tr("settings_section_sessions"));
         let preferred = gtk4::DropDown::from_strings(&["tmux", "zellij", "none"]);
         preferred.set_selected(match current.sessions.preferred.as_str() {
             "zellij" => 1,
             "none" => 2,
             _ => 0,
         });
-        let l = gtk4::Label::new(Some("Preferred multiplexer"));
+        let l = gtk4::Label::new(Some(crate::i18n::tr("settings_sessions_preferred")));
         l.set_xalign(0.0);
         grid.attach(&l, 0, row.get(), 1, 1);
         grid.attach(&preferred, 1, row.get(), 1, 1);
@@ -2152,7 +2382,7 @@ impl MutinyWindow {
             }));
         }
         entry(
-            "Hosts (comma separated)",
+            crate::i18n::tr("settings_sessions_hosts"),
             &current.sessions.hosts.join(", "),
             Box::new(|c, v| {
                 c.sessions.hosts = v
@@ -2163,34 +2393,34 @@ impl MutinyWindow {
             }),
         );
         entry(
-            "tmux program",
+            crate::i18n::tr("settings_sessions_tmux_program"),
             &current.sessions.tmux_program,
             Box::new(|c, v| c.sessions.tmux_program = v),
         );
         entry(
-            "zellij program",
+            crate::i18n::tr("settings_sessions_zellij_program"),
             &current.sessions.zellij_program,
             Box::new(|c, v| c.sessions.zellij_program = v),
         );
         entry(
-            "ssh program",
+            crate::i18n::tr("settings_sessions_ssh_program"),
             &current.sessions.ssh_program,
             Box::new(|c, v| c.sessions.ssh_program = v),
         );
         entry(
-            "tmux socket (blank = default)",
+            crate::i18n::tr("settings_sessions_tmux_socket"),
             current.sessions.tmux_socket.as_deref().unwrap_or(""),
             Box::new(|c, v| {
                 c.sessions.tmux_socket = if v.trim().is_empty() { None } else { Some(v) }
             }),
         );
         entry(
-            "Remote TERM",
+            crate::i18n::tr("settings_sessions_remote_term"),
             &current.sessions.remote_term,
             Box::new(|c, v| c.sessions.remote_term = v),
         );
         spin(
-            "Connect timeout s",
+            crate::i18n::tr("settings_sessions_connect_timeout"),
             current.sessions.connect_timeout_s as f64,
             1.0,
             60.0,
@@ -2198,7 +2428,7 @@ impl MutinyWindow {
             Box::new(|c, v| c.sessions.connect_timeout_s = v as u32),
         );
         spin(
-            "Discovery timeout ms",
+            crate::i18n::tr("settings_sessions_discovery_timeout"),
             current.sessions.discovery_timeout_ms as f64,
             200.0,
             60_000.0,
@@ -2206,7 +2436,7 @@ impl MutinyWindow {
             Box::new(|c, v| c.sessions.discovery_timeout_ms = v as u64),
         );
         spin(
-            "Refresh interval s (0 = off)",
+            crate::i18n::tr("settings_sessions_refresh_interval"),
             current.sessions.refresh_interval_s as f64,
             0.0,
             3600.0,
@@ -2214,34 +2444,34 @@ impl MutinyWindow {
             Box::new(|c, v| c.sessions.refresh_interval_s = v as u32),
         );
         check(
-            "Attach or create when opening a session",
+            crate::i18n::tr("settings_sessions_create_if_missing"),
             current.sessions.create_if_missing,
             Box::new(|c, v| c.sessions.create_if_missing = v),
         );
         check(
-            "Ignore this client's size (tmux)",
+            crate::i18n::tr("settings_sessions_ignore_size"),
             current.sessions.ignore_size,
             Box::new(|c, v| c.sessions.ignore_size = v),
         );
         check(
-            "Show exited zellij sessions",
+            crate::i18n::tr("settings_sessions_show_exited"),
             current.sessions.show_exited,
             Box::new(|c, v| c.sessions.show_exited = v),
         );
         entry(
-            "Constellation root session (blank = none)",
+            crate::i18n::tr("settings_sessions_root_session"),
             &current.sessions.root_session,
             Box::new(|c, v| c.sessions.root_session = v.trim().to_owned()),
         );
 
-        heading("Peer");
+        heading(crate::i18n::tr("settings_section_peer"));
         check(
-            "Relay unfocused consent prompts to Haven signer",
+            crate::i18n::tr("settings_peer_relay_consent"),
             current.peer.relay_unfocused_consent,
             Box::new(|c, v| c.peer.relay_unfocused_consent = v),
         );
         spin(
-            "Unfocused consent relay grace ms",
+            crate::i18n::tr("settings_peer_unfocused_grace"),
             current.peer.unfocused_grace_ms as f64,
             0.0,
             60_000.0,
@@ -2249,7 +2479,7 @@ impl MutinyWindow {
             Box::new(|c, v| c.peer.unfocused_grace_ms = v as u64),
         );
         entry(
-            "Default Haven SSH profile ID (blank = auto)",
+            crate::i18n::tr("settings_peer_default_ssh"),
             current
                 .peer
                 .default_haven_ssh_profile
@@ -2263,10 +2493,38 @@ impl MutinyWindow {
                 };
             }),
         );
+        check(
+            crate::i18n::tr("settings_peer_allow_http_pairing"),
+            current.peer.allow_http_pairing,
+            Box::new(|c, v| c.peer.allow_http_pairing = v),
+        );
+        entry(
+            crate::i18n::tr("settings_peer_http_allowed_ips"),
+            &current.peer.http_allowed_ips.join(", "),
+            Box::new(|c, v| {
+                c.peer.http_allowed_ips = v
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+            }),
+        );
+        entry(
+            crate::i18n::tr("settings_peer_haven_ca_cert"),
+            current.peer.haven_ca_cert.as_deref().unwrap_or(""),
+            Box::new(|c, v| {
+                c.peer.haven_ca_cert = if v.trim().is_empty() {
+                    None
+                } else {
+                    Some(v.trim().to_owned())
+                };
+            }),
+        );
 
-        heading("Notifications");
+        heading(crate::i18n::tr("settings_section_notifications"));
         spin(
-            "Long command threshold s (0 = off)",
+            crate::i18n::tr("settings_notifications_long_cmd"),
             current.notifications.long_command_secs as f64,
             0.0,
             86_400.0,
@@ -2287,7 +2545,8 @@ impl MutinyWindow {
                 _ => 0,
             },
         );
-        let relay_lbl = gtk4::Label::new(Some("Peer notification relay mode"));
+        let relay_lbl =
+            gtk4::Label::new(Some(crate::i18n::tr("settings_notifications_relay_mode")));
         relay_lbl.set_xalign(0.0);
         grid.attach(&relay_lbl, 0, row.get(), 1, 1);
         grid.attach(&relay_mode, 1, row.get(), 1, 1);
@@ -2303,7 +2562,7 @@ impl MutinyWindow {
             }));
         }
         entry(
-            "Inbound Android shade allowlist (comma separated)",
+            crate::i18n::tr("settings_notifications_shade_allowlist"),
             &current.notifications.inbound_shade_allowlist.join(", "),
             Box::new(|c, v| {
                 c.notifications.inbound_shade_allowlist = v
@@ -2316,15 +2575,19 @@ impl MutinyWindow {
 
         let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         buttons.set_halign(gtk4::Align::End);
-        let defaults = gtk4::Button::with_label("Reset to Defaults");
-        let cancel = gtk4::Button::with_label("Cancel");
-        let save = gtk4::Button::with_label("Save");
+        let defaults = gtk4::Button::with_label(crate::i18n::tr("settings_reset_defaults"));
+        let cancel = gtk4::Button::with_label(crate::i18n::tr("common_cancel"));
+        let save = gtk4::Button::with_label(crate::i18n::tr("common_save"));
         save.add_css_class("suggested-action");
         for b in [&defaults, &cancel, &save] {
             buttons.append(b);
         }
         outer.append(&buttons);
-        let note = gtk4::Label::new(Some(&format!("Writes {}", path.display())));
+        let path_str = path.display().to_string();
+        let note = gtk4::Label::new(Some(&crate::i18n::tr_fmt(
+            "settings_writes_path",
+            &[("path", &path_str)],
+        )));
         note.set_xalign(0.0);
         note.add_css_class("dim-label");
         note.set_wrap(true);
@@ -2349,9 +2612,21 @@ impl MutinyWindow {
                 match crate::config::to_toml(&config) {
                     Ok(text) => match std::fs::write(&path, text) {
                         Ok(()) => dialog.close(),
-                        Err(err) => note.set_text(&format!("Could not write: {err}")),
+                        Err(err) => {
+                            let err_s = err.to_string();
+                            note.set_text(&crate::i18n::tr_fmt(
+                                "settings_write_error",
+                                &[("err", &err_s)],
+                            ));
+                        }
                     },
-                    Err(err) => note.set_text(&format!("Could not serialise: {err}")),
+                    Err(err) => {
+                        let err_s = err.to_string();
+                        note.set_text(&crate::i18n::tr_fmt(
+                            "settings_serialize_error",
+                            &[("err", &err_s)],
+                        ));
+                    }
                 }
             });
         }
@@ -2362,10 +2637,22 @@ impl MutinyWindow {
                 let config = crate::config::Config::default();
                 match crate::config::to_toml(&config) {
                     Ok(text) => match std::fs::write(&path, text) {
-                        Ok(()) => note.set_text("Defaults written. Reopen to see them."),
-                        Err(err) => note.set_text(&format!("Could not write: {err}")),
+                        Ok(()) => note.set_text(crate::i18n::tr("settings_defaults_written")),
+                        Err(err) => {
+                            let err_s = err.to_string();
+                            note.set_text(&crate::i18n::tr_fmt(
+                                "settings_write_error",
+                                &[("err", &err_s)],
+                            ));
+                        }
                     },
-                    Err(err) => note.set_text(&format!("Could not serialise: {err}")),
+                    Err(err) => {
+                        let err_s = err.to_string();
+                        note.set_text(&crate::i18n::tr_fmt(
+                            "settings_serialize_error",
+                            &[("err", &err_s)],
+                        ));
+                    }
                 }
             });
         }
@@ -2381,7 +2668,7 @@ impl MutinyWindow {
         let dialog = gtk4::Window::builder()
             .transient_for(&self.inner.gtk_window)
             .modal(true)
-            .title("Command Palette")
+            .title(crate::i18n::tr("palette_title"))
             .default_width(540)
             .default_height(380)
             .build();
@@ -2393,7 +2680,7 @@ impl MutinyWindow {
         vbox.set_margin_end(10);
 
         let search = gtk4::SearchEntry::new();
-        search.set_placeholder_text(Some("Type an action, slug, or shortcut…"));
+        search.set_placeholder_text(Some(crate::i18n::tr("palette_placeholder")));
         vbox.append(&search);
 
         let list = gtk4::ListBox::new();
@@ -2428,9 +2715,9 @@ impl MutinyWindow {
 
                     let left = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
                     left.set_hexpand(true);
-                    let title = gtk4::Label::new(Some(item.title));
+                    let title = gtk4::Label::new(Some(item.localized_title()));
                     title.set_xalign(0.0);
-                    let sub = gtk4::Label::new(Some(item.summary));
+                    let sub = gtk4::Label::new(Some(item.localized_summary()));
                     sub.set_xalign(0.0);
                     sub.add_css_class("dim-label");
                     left.append(&title);
@@ -2493,7 +2780,7 @@ impl MutinyWindow {
             .transient_for(&self.inner.gtk_window)
             .modal(true)
             .destroy_with_parent(true)
-            .title("Sessions")
+            .title(crate::i18n::tr("picker_title"))
             .default_width(660)
             .default_height(460)
             .build();
@@ -2505,7 +2792,7 @@ impl MutinyWindow {
         vbox.set_margin_end(10);
 
         let search = gtk4::SearchEntry::new();
-        search.set_placeholder_text(Some("Filter by session, host, limb, or multiplexer…"));
+        search.set_placeholder_text(Some(crate::i18n::tr("picker_placeholder")));
         vbox.append(&search);
 
         let list = gtk4::ListBox::new();
@@ -2518,13 +2805,13 @@ impl MutinyWindow {
         vbox.append(&scroller);
 
         let footer = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let hint = gtk4::Label::new(Some("Return: new tab   Shift+Return: new window"));
+        let hint = gtk4::Label::new(Some(crate::i18n::tr("picker_hint")));
         hint.set_xalign(0.0);
         hint.set_hexpand(true);
         hint.add_css_class("dim-label");
-        let open_grid = gtk4::Button::with_label("Open Grid");
+        let open_grid = gtk4::Button::with_label(crate::i18n::tr("picker_open_grid"));
         open_grid.set_can_focus(false);
-        let refresh = gtk4::Button::with_label("Refresh");
+        let refresh = gtk4::Button::with_label(crate::i18n::tr("common_refresh"));
         refresh.set_can_focus(false);
         let status = gtk4::Label::new(None);
         status.add_css_class("dim-label");
@@ -2740,7 +3027,7 @@ impl MutinyWindow {
         let dialog = gtk4::Window::builder()
             .transient_for(&self.inner.gtk_window)
             .modal(true)
-            .title("Agent Activity & Audit Trail")
+            .title(crate::i18n::tr("audit_title"))
             .default_width(700)
             .default_height(460)
             .build();
@@ -2754,14 +3041,15 @@ impl MutinyWindow {
         let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         let grants = ctrl.session_grants();
         let grants_lbl = gtk4::Label::new(Some(&if grants.is_empty() {
-            String::from("Standing session grants: none")
+            crate::i18n::tr("audit_grants_none").to_owned()
         } else {
-            format!("Standing session grants: {}", grants.join(", "))
+            let joined = grants.join(", ");
+            crate::i18n::tr_fmt("audit_grants_list", &[("grants", &joined)])
         }));
         grants_lbl.set_hexpand(true);
         grants_lbl.set_xalign(0.0);
 
-        let revoke_btn = gtk4::Button::with_label("Revoke Session Grants");
+        let revoke_btn = gtk4::Button::with_label(crate::i18n::tr("audit_revoke_grants"));
         revoke_btn.set_sensitive(!grants.is_empty());
         let ctrl_weak = Rc::downgrade(&ctrl);
         let grants_lbl_clone = grants_lbl.clone();
@@ -2769,7 +3057,7 @@ impl MutinyWindow {
         revoke_btn.connect_clicked(move |_| {
             if let Some(c) = ctrl_weak.upgrade() {
                 c.revoke_session_grants();
-                grants_lbl_clone.set_text("Standing session grants: none");
+                grants_lbl_clone.set_text(crate::i18n::tr("audit_grants_none"));
                 revoke_btn_clone.set_sensitive(false);
             }
         });
@@ -2782,7 +3070,10 @@ impl MutinyWindow {
         // wheel without leaving this dialog.
         let policy_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         let policy_heading = gtk4::Label::new(None);
-        policy_heading.set_markup("<b>Standing policies</b>");
+        policy_heading.set_markup(&format!(
+            "<b>{}</b>",
+            crate::i18n::tr("audit_policies_heading")
+        ));
         policy_heading.set_xalign(0.0);
         policy_box.append(&policy_heading);
         let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
@@ -2801,7 +3092,7 @@ impl MutinyWindow {
                 let pending = c.pending_policies();
                 let installed = c.installed_policies();
                 if pending.is_empty() && installed.is_empty() {
-                    let none = gtk4::Label::new(Some("None proposed or installed."));
+                    let none = gtk4::Label::new(Some(crate::i18n::tr("audit_policies_none")));
                     none.set_xalign(0.0);
                     none.add_css_class("dim-label");
                     rows.append(&none);
@@ -2810,11 +3101,15 @@ impl MutinyWindow {
                 for p in pending.iter().chain(installed.iter()) {
                     let is_pending = pending.iter().any(|q| q.id == p.id);
                     let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-                    let text = gtk4::Label::new(Some(&format!(
-                        "{}: {} call(s)/min, verbs: {}",
-                        p.description,
-                        p.max_calls_per_minute,
-                        p.verbs.join(", ")
+                    let rate_str = p.max_calls_per_minute.to_string();
+                    let verbs_str = p.verbs.join(", ");
+                    let text = gtk4::Label::new(Some(&crate::i18n::tr_fmt(
+                        "audit_policy_row",
+                        &[
+                            ("description", &p.description),
+                            ("rate", &rate_str),
+                            ("verbs", &verbs_str),
+                        ],
                     )));
                     text.set_xalign(0.0);
                     text.set_hexpand(true);
@@ -2822,7 +3117,8 @@ impl MutinyWindow {
                     row.append(&text);
                     let id = p.id;
                     if is_pending {
-                        let install = gtk4::Button::with_label("Install");
+                        let install =
+                            gtk4::Button::with_label(crate::i18n::tr("audit_policy_install"));
                         install.add_css_class("suggested-action");
                         let weak = Rc::downgrade(&c);
                         let again = Rc::clone(&rebuild_slot);
@@ -2835,7 +3131,8 @@ impl MutinyWindow {
                             }
                         });
                         row.append(&install);
-                        let reject = gtk4::Button::with_label("Reject");
+                        let reject =
+                            gtk4::Button::with_label(crate::i18n::tr("audit_policy_reject"));
                         let weak = Rc::downgrade(&c);
                         let again = Rc::clone(&rebuild_slot);
                         reject.connect_clicked(move |_| {
@@ -2848,7 +3145,7 @@ impl MutinyWindow {
                         });
                         row.append(&reject);
                     } else {
-                        let revoke = gtk4::Button::with_label("Revoke");
+                        let revoke = gtk4::Button::with_label(crate::i18n::tr("common_revoke"));
                         let weak = Rc::downgrade(&c);
                         let again = Rc::clone(&rebuild_slot);
                         revoke.connect_clicked(move |_| {
@@ -2875,9 +3172,16 @@ impl MutinyWindow {
             .row_spacing(6)
             .build();
 
-        for (col, title) in ["#", "Client", "Tier", "Verb", "Decision", "Redacted Args"]
-            .iter()
-            .enumerate()
+        for (col, title) in [
+            "#",
+            crate::i18n::tr("audit_col_client"),
+            crate::i18n::tr("audit_col_tier"),
+            crate::i18n::tr("audit_col_verb"),
+            crate::i18n::tr("audit_col_decision"),
+            crate::i18n::tr("audit_col_args"),
+        ]
+        .iter()
+        .enumerate()
         {
             let lbl = gtk4::Label::new(None);
             lbl.set_markup(&format!("<b>{title}</b>"));
@@ -2919,7 +3223,7 @@ impl MutinyWindow {
         let dialog = gtk4::Window::builder()
             .transient_for(&self.inner.gtk_window)
             .modal(true)
-            .title("Mutiny Keybind & IPC Cheatsheet")
+            .title(crate::i18n::tr("cheatsheet_title"))
             .default_width(660)
             .default_height(460)
             .build();
@@ -2933,9 +3237,14 @@ impl MutinyWindow {
             .margin_end(14)
             .build();
 
-        for (col, heading) in ["Action", "Shortcut", "Tier", "IPC/MCP Slug"]
-            .iter()
-            .enumerate()
+        for (col, heading) in [
+            crate::i18n::tr("cheatsheet_col_action"),
+            crate::i18n::tr("cheatsheet_col_shortcut"),
+            crate::i18n::tr("cheatsheet_col_tier"),
+            crate::i18n::tr("cheatsheet_col_slug"),
+        ]
+        .iter()
+        .enumerate()
         {
             let lbl = gtk4::Label::new(None);
             lbl.set_markup(&format!("<b>{heading}</b>"));
@@ -2946,7 +3255,7 @@ impl MutinyWindow {
         for (i, spec) in ACTIONS.iter().enumerate() {
             let row = (i + 1) as i32;
             let cells = [
-                spec.title.to_owned(),
+                spec.localized_title().to_owned(),
                 spec.human_chord.to_owned(),
                 format!("{:?}", spec.consent_tier).to_lowercase(),
                 spec.slug.to_owned(),
@@ -3035,20 +3344,35 @@ impl MutinyWindow {
         };
 
         let heading = gtk4::Label::new(None);
-        heading.set_markup("<b>Paired Limbs</b>");
+        heading.set_markup(&format!("<b>{}</b>", crate::i18n::tr("limb_heading")));
         heading.set_xalign(0.0);
         container.append(&heading);
 
+        if let Some(allow_new) = ctrl.is_http_pairing_enabled() {
+            let lock_chk =
+                gtk4::CheckButton::with_label(crate::i18n::tr("limb_allow_new_pairings"));
+            lock_chk.set_active(allow_new);
+            let ctrl_weak = Rc::downgrade(&ctrl);
+            lock_chk.connect_toggled(move |btn| {
+                if let Some(c) = ctrl_weak.upgrade() {
+                    c.set_http_pairing_enabled(btn.is_active());
+                }
+            });
+            container.append(&lock_chk);
+        }
+
         if let Some(pairing_lbl) = ctrl.pairing_outbound_label() {
-            let row =
-                gtk4::Label::new(Some(&format!("◐ haven:{pairing_lbl} (awaiting approval…)")));
+            let row = gtk4::Label::new(Some(&crate::i18n::tr_fmt(
+                "limb_awaiting_approval",
+                &[("label", &pairing_lbl)],
+            )));
             row.set_xalign(0.0);
             container.append(&row);
         }
 
         let listing = ctrl.list_peers();
         if listing.outbound.is_empty() && listing.inbound.is_empty() {
-            let empty = gtk4::Label::new(Some("No paired peers."));
+            let empty = gtk4::Label::new(Some(crate::i18n::tr("limb_no_peers")));
             empty.add_css_class("dim-label");
             empty.set_xalign(0.0);
             container.append(&empty);
@@ -3096,9 +3420,9 @@ impl MutinyWindow {
             row.append(&lbl);
 
             let enroll_label = if out.has_signing_key {
-                "Re-enroll Signer"
+                crate::i18n::tr("limb_reenroll_signer")
             } else {
-                "Enroll Consent Signer"
+                crate::i18n::tr("limb_enroll_signer")
             };
             let enroll_btn = gtk4::Button::with_label(enroll_label);
             let ctrl_enroll = Rc::downgrade(&ctrl);
@@ -3114,7 +3438,7 @@ impl MutinyWindow {
             });
             row.append(&enroll_btn);
 
-            let revoke_btn = gtk4::Button::with_label("Revoke");
+            let revoke_btn = gtk4::Button::with_label(crate::i18n::tr("common_revoke"));
             revoke_btn.add_css_class("destructive-action");
             let ctrl_weak = Rc::downgrade(&ctrl);
             let pop_clone = popover.clone();
@@ -3131,9 +3455,10 @@ impl MutinyWindow {
             container.append(&row);
 
             if out.rate_limited_count > 0 {
-                let rl_note = gtk4::Label::new(Some(&format!(
-                    "  Outbound notifications rate-limited: {}",
-                    out.rate_limited_count
+                let count_s = out.rate_limited_count.to_string();
+                let rl_note = gtk4::Label::new(Some(&crate::i18n::tr_fmt(
+                    "limb_rate_limited",
+                    &[("count", &count_s)],
                 )));
                 rl_note.add_css_class("dim-label");
                 rl_note.set_xalign(0.0);
@@ -3161,7 +3486,7 @@ impl MutinyWindow {
             lbl.set_hexpand(true);
             row.append(&lbl);
 
-            let revoke_btn = gtk4::Button::with_label("Revoke");
+            let revoke_btn = gtk4::Button::with_label(crate::i18n::tr("common_revoke"));
             revoke_btn.add_css_class("destructive-action");
             let ctrl_weak = Rc::downgrade(&ctrl);
             let pop_clone = popover.clone();
@@ -3185,16 +3510,23 @@ impl MutinyWindow {
         let alerts_header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         let alerts_title = gtk4::Label::new(None);
         if unread_count > 0 {
-            alerts_title.set_markup(&format!("<b>Haven Alerts ({unread_count} unread)</b>"));
+            let cnt = unread_count.to_string();
+            alerts_title.set_markup(&format!(
+                "<b>{}</b>",
+                crate::i18n::tr_fmt("limb_alerts_heading_unread", &[("count", &cnt)])
+            ));
         } else {
-            alerts_title.set_markup("<b>Haven Alerts</b>");
+            alerts_title.set_markup(&format!(
+                "<b>{}</b>",
+                crate::i18n::tr("limb_alerts_heading")
+            ));
         }
         alerts_title.set_xalign(0.0);
         alerts_title.set_hexpand(true);
         alerts_header.append(&alerts_title);
 
         if !alerts.is_empty() {
-            let clear_btn = gtk4::Button::with_label("Clear / Mark Read");
+            let clear_btn = gtk4::Button::with_label(crate::i18n::tr("limb_alerts_clear"));
             clear_btn.set_sensitive(unread_count > 0);
             let this_clear = self.clone();
             let ctrl_clear = Rc::downgrade(&ctrl);
@@ -3211,7 +3543,7 @@ impl MutinyWindow {
         container.append(&alerts_header);
 
         if alerts.is_empty() {
-            let none_lbl = gtk4::Label::new(Some("No Haven alerts."));
+            let none_lbl = gtk4::Label::new(Some(crate::i18n::tr("limb_alerts_empty")));
             none_lbl.add_css_class("dim-label");
             none_lbl.set_xalign(0.0);
             container.append(&none_lbl);
@@ -3255,7 +3587,7 @@ impl MutinyWindow {
 
         container.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
         if has_any_outbound {
-            let handoff_btn = gtk4::Button::with_label("Handoff Active Session (Ctrl+Shift+H)");
+            let handoff_btn = gtk4::Button::with_label(crate::i18n::tr("limb_btn_handoff"));
             let ctrl_handoff = Rc::downgrade(&ctrl);
             let pop_handoff = popover.clone();
             let win_id = self.inner.window_id;
@@ -3267,7 +3599,7 @@ impl MutinyWindow {
             });
             container.append(&handoff_btn);
 
-            let present_btn = gtk4::Button::with_label("Present to Haven…");
+            let present_btn = gtk4::Button::with_label(crate::i18n::tr("limb_btn_present"));
             let this_present = self.clone();
             let pop_present = popover.clone();
             present_btn.connect_clicked(move |_| {
@@ -3276,7 +3608,7 @@ impl MutinyWindow {
             });
             container.append(&present_btn);
 
-            let totp_btn = gtk4::Button::with_label("Insert Haven TOTP Code (Ctrl+Shift+Y)");
+            let totp_btn = gtk4::Button::with_label(crate::i18n::tr("limb_btn_totp"));
             let ctrl_totp = Rc::downgrade(&ctrl);
             let pop_totp = popover.clone();
             let win_id = self.inner.window_id;
@@ -3288,7 +3620,7 @@ impl MutinyWindow {
             });
             container.append(&totp_btn);
         }
-        let pair_btn = gtk4::Button::with_label("Pair Haven Limb…");
+        let pair_btn = gtk4::Button::with_label(crate::i18n::tr("limb_btn_pair"));
         let this = self.clone();
         let pop_clone = popover.clone();
         pair_btn.connect_clicked(move |_| {
@@ -3306,7 +3638,7 @@ impl MutinyWindow {
             .transient_for(&self.inner.gtk_window)
             .modal(true)
             .destroy_with_parent(true)
-            .title("Pair Haven Limb")
+            .title(crate::i18n::tr("pair_dialog_title"))
             .default_width(460)
             .build();
 
@@ -3321,7 +3653,7 @@ impl MutinyWindow {
             .row_spacing(8)
             .build();
 
-        let lbl_name = gtk4::Label::new(Some("Label"));
+        let lbl_name = gtk4::Label::new(Some(crate::i18n::tr("pair_field_label")));
         lbl_name.set_xalign(0.0);
         let entry_name = gtk4::Entry::new();
         entry_name.set_text("haven");
@@ -3329,33 +3661,42 @@ impl MutinyWindow {
         grid.attach(&lbl_name, 0, 0, 1, 1);
         grid.attach(&entry_name, 1, 0, 1, 1);
 
-        let lbl_url = gtk4::Label::new(Some("Haven MCP URL"));
+        let lbl_url = gtk4::Label::new(Some(crate::i18n::tr("pair_field_url")));
         lbl_url.set_xalign(0.0);
         let entry_url = gtk4::Entry::new();
-        entry_url.set_text("http://127.0.0.1:8740/mcp");
+        entry_url.set_text("http://127.0.0.1:8730/mcp");
         entry_url.set_hexpand(true);
         entry_url.set_activates_default(true);
         grid.attach(&lbl_url, 0, 1, 1, 1);
         grid.attach(&entry_url, 1, 1, 1, 1);
 
-        let lbl_tok = gtk4::Label::new(Some("Bearer Token (optional)"));
+        let lbl_tok = gtk4::Label::new(Some(crate::i18n::tr("pair_field_token")));
         lbl_tok.set_xalign(0.0);
         let entry_tok = gtk4::Entry::new();
-        entry_tok.set_placeholder_text(Some("Leave empty for interactive tap-to-pair"));
+        entry_tok.set_placeholder_text(Some(crate::i18n::tr("pair_token_placeholder")));
         entry_tok.set_visibility(false);
         entry_tok.set_hexpand(true);
         grid.attach(&lbl_tok, 0, 2, 1, 1);
         grid.attach(&entry_tok, 1, 2, 1, 1);
 
+        let lbl_ca = gtk4::Label::new(Some(crate::i18n::tr("pair_field_ca_cert")));
+        lbl_ca.set_xalign(0.0);
+        let entry_ca = gtk4::Entry::new();
+        entry_ca.set_placeholder_text(Some(crate::i18n::tr("pair_ca_cert_placeholder")));
+        if let Some(existing_ca) = ctrl.current_haven_ca_cert() {
+            entry_ca.set_text(&existing_ca.to_string_lossy());
+        }
+        entry_ca.set_hexpand(true);
+        grid.attach(&lbl_ca, 0, 3, 1, 1);
+        grid.attach(&entry_ca, 1, 3, 1, 1);
+
         vbox.append(&grid);
 
-        let enroll_check = gtk4::CheckButton::with_label("Enroll consent signer after pairing");
+        let enroll_check = gtk4::CheckButton::with_label(crate::i18n::tr("pair_enroll_signer"));
         enroll_check.set_active(false);
         vbox.append(&enroll_check);
 
-        let hint = gtk4::Label::new(Some(
-            "Use a loopback SSH forward (127.0.0.1) or an encrypted WireGuard/Yggdrasil tunnel address.",
-        ));
+        let hint = gtk4::Label::new(Some(crate::i18n::tr("pair_hint")));
         hint.add_css_class("dim-label");
         hint.set_xalign(0.0);
         hint.set_wrap(true);
@@ -3363,8 +3704,8 @@ impl MutinyWindow {
 
         let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         buttons.set_halign(gtk4::Align::End);
-        let cancel = gtk4::Button::with_label("Cancel");
-        let pair = gtk4::Button::with_label("Pair");
+        let cancel = gtk4::Button::with_label(crate::i18n::tr("common_cancel"));
+        let pair = gtk4::Button::with_label(crate::i18n::tr("common_pair"));
         pair.add_css_class("suggested-action");
         buttons.append(&cancel);
         buttons.append(&pair);
@@ -3384,6 +3725,7 @@ impl MutinyWindow {
                 let label = entry_name.text().to_string();
                 let url = entry_url.text().to_string();
                 let enroll_signer = enroll_check.is_active();
+                let ca_raw = entry_ca.text().to_string();
                 let tok = {
                     let raw = entry_tok.text().to_string();
                     if raw.trim().is_empty() {
@@ -3393,10 +3735,13 @@ impl MutinyWindow {
                     }
                 };
                 d.close();
-                if let Some(c) = ctrl_weak.upgrade()
-                    && let Err(err) = c.begin_pair_haven(label, url, tok, enroll_signer, None)
-                {
-                    eprintln!("warning: could not start Haven pairing: {err}");
+                if let Some(c) = ctrl_weak.upgrade() {
+                    if !ca_raw.trim().is_empty() {
+                        c.set_cli_haven_ca_cert(Some(std::path::PathBuf::from(ca_raw.trim())));
+                    }
+                    if let Err(err) = c.begin_pair_haven(label, url, tok, enroll_signer, None) {
+                        eprintln!("warning: could not start Haven pairing: {err}");
+                    }
                 }
             });
         }
@@ -3421,7 +3766,7 @@ impl MutinyWindow {
             .transient_for(&self.inner.gtk_window)
             .modal(true)
             .destroy_with_parent(true)
-            .title("Present to Haven")
+            .title(crate::i18n::tr("present_dialog_title"))
             .default_width(480)
             .build();
 
@@ -3432,30 +3777,28 @@ impl MutinyWindow {
         vbox.set_margin_end(12);
 
         let mode_drop = gtk4::DropDown::from_strings(&[
-            "URL or File Path (Media / Web / PDF)",
-            "Clipboard Text",
+            crate::i18n::tr("present_mode_target"),
+            crate::i18n::tr("present_mode_clipboard"),
         ]);
         mode_drop.set_selected(if initial_selection.is_empty() { 0 } else { 1 });
         vbox.append(&mode_drop);
 
         let target_entry = gtk4::Entry::new();
-        target_entry.set_placeholder_text(Some(
-            "https://example.com, /abs/path/chart.png, or text to copy",
-        ));
+        target_entry.set_placeholder_text(Some(crate::i18n::tr("present_target_placeholder")));
         target_entry.set_text(&initial_selection);
         target_entry.set_activates_default(true);
         target_entry.set_hexpand(true);
         vbox.append(&target_entry);
 
         let caption_entry = gtk4::Entry::new();
-        caption_entry.set_placeholder_text(Some("Optional caption"));
+        caption_entry.set_placeholder_text(Some(crate::i18n::tr("present_caption_placeholder")));
         caption_entry.set_hexpand(true);
         vbox.append(&caption_entry);
 
         let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         buttons.set_halign(gtk4::Align::End);
-        let cancel = gtk4::Button::with_label("Cancel");
-        let send = gtk4::Button::with_label("Send to Haven");
+        let cancel = gtk4::Button::with_label(crate::i18n::tr("common_cancel"));
+        let send = gtk4::Button::with_label(crate::i18n::tr("bar_consent_send_haven"));
         send.add_css_class("suggested-action");
         buttons.append(&cancel);
         buttons.append(&send);
@@ -3537,7 +3880,7 @@ impl MutinyWindow {
             .transient_for(&self.inner.gtk_window)
             .modal(true)
             .destroy_with_parent(true)
-            .title("Insert Haven TOTP Code")
+            .title(crate::i18n::tr("totp_dialog_title"))
             .default_width(440)
             .default_height(320)
             .build();
@@ -3548,9 +3891,7 @@ impl MutinyWindow {
         vbox.set_margin_start(10);
         vbox.set_margin_end(10);
 
-        let prompt = gtk4::Label::new(Some(
-            "Select an authenticator secret on Haven to type into the active pane:",
-        ));
+        let prompt = gtk4::Label::new(Some(crate::i18n::tr("totp_dialog_prompt")));
         prompt.set_xalign(0.0);
         prompt.set_wrap(true);
         vbox.append(&prompt);

@@ -89,10 +89,20 @@ struct Cli {
     #[arg(long)]
     no_http_pair: bool,
 
+    /// GUI only: restrict `--http-bind` to connections from matching source
+    /// IPs or CIDRs (repeatable, e.g. `--http-allow-ip 100.64.0.0/10`).
+    #[arg(long = "http-allow-ip", value_name = "IP_OR_CIDR")]
+    http_allow_ips: Vec<String>,
+
     /// GUI only: allow link-local or LAN hostnames for outbound Haven peer
     /// URLs (public internet plaintext HTTP remains refused).
     #[arg(long)]
     allow_lan_peer: bool,
+
+    /// GUI only: PEM file path for Haven's exported `McpLocalTlsManager` CA
+    /// certificate when dialing `https://` Haven endpoints.
+    #[arg(long = "haven-ca-cert", value_name = "PEM_PATH")]
+    haven_ca_cert: Option<PathBuf>,
 
     #[command(subcommand)]
     command: Option<TopCommand>,
@@ -514,8 +524,10 @@ fn main() -> ExitCode {
                 token: cli.http_token,
                 peers: cli.http_peers,
                 no_pair: cli.no_http_pair,
+                allowed_ips: cli.http_allow_ips,
             }),
             cli.allow_lan_peer,
+            cli.haven_ca_cert,
             Overrides {
                 font_family: cli.font,
                 font_size: cli.font_size,
@@ -928,6 +940,7 @@ struct HttpOptions {
     token: Option<String>,
     peers: Vec<String>,
     no_pair: bool,
+    allowed_ips: Vec<String>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -939,6 +952,7 @@ fn run_gui_app(
     no_restore: bool,
     http: Option<HttpOptions>,
     allow_lan_peer: bool,
+    haven_ca_cert: Option<PathBuf>,
     overrides: Overrides,
 ) -> ExitCode {
     if socket_path.exists()
@@ -969,6 +983,7 @@ fn run_gui_app(
         overrides,
     );
     controller.set_allow_lan_peer(allow_lan_peer);
+    controller.set_cli_haven_ca_cert(haven_ca_cert);
 
     if let Err(err) = controller.start_ipc_listener(&socket_path) {
         eprintln!(
@@ -1027,26 +1042,43 @@ fn run_gui_app(
             }
         }
 
+        let mut valid_cli_ips = Vec::new();
+        for raw_ip in &http.allowed_ips {
+            match http_mcp::IpPrefix::parse(raw_ip) {
+                Ok(_) => valid_cli_ips.push(raw_ip.trim().to_owned()),
+                Err(err) => eprintln!("warning: ignoring --http-allow-ip {raw_ip:?}: {err}"),
+            }
+        }
+        controller.set_cli_http_security(http.no_pair, valid_cli_ips);
+
         let pairing_gate = if http.no_pair {
             None
         } else {
             let (gate, rx) = http_mcp::new_pairing_gate();
             controller.attach_pairing_receiver(rx);
+            controller.attach_pairing_gate(gate.clone());
             Some(gate)
         };
 
-        match http_mcp::spawn_pairable(http.bind, controller.inbound_peer_table(), pairing_gate) {
+        match http_mcp::spawn_pairable_with_policy(
+            http.bind,
+            controller.inbound_peer_table(),
+            pairing_gate,
+            controller.inbound_access_policy(),
+        ) {
             Ok(handle) => {
+                controller.set_http_bind_addr(handle.local_addr);
                 let total_peers = controller
                     .inbound_peer_table()
                     .read()
                     .map(|t| t.len())
                     .unwrap_or(0);
+                let pairing_on = controller.is_http_pairing_enabled().unwrap_or(false);
                 eprintln!(
                     "mutiny: HTTP MCP listening on {} ({} paired peers, tap-to-pair {})",
                     handle.local_addr,
                     total_peers,
-                    if http.no_pair { "disabled" } else { "enabled" }
+                    if pairing_on { "enabled" } else { "disabled" }
                 );
                 http_handle = Some(handle);
             }

@@ -7,9 +7,11 @@ A Linux desktop terminal in pure Rust and pure `gtk4-rs`. Panes move between spl
 
 Wayland-first with X11 support, built for KDE Plasma and GTK desktops. No libadwaita, no C-ABI terminal core, no Zig toolchain. Server-side decorations are left to KWin, so Breeze titlebars work as they do for any other Qt or GTK application.
 
+> **New in Mutiny 1.0.0 + [Haven 6.0.0](https://github.com/GlassHaven/Haven):** pair Mutiny directly with Haven on Android over any Haven userspace tunnel (WireGuard, Tailscale, NetBird, Yggdrasil, OpenVPN, AnyConnect, with no Android `VpnService` required) or SSH forward. Tap to pair in either direction, browse and hand off live `tmux`/`zellij` sessions between desktop and phone, co-sign unfocused desktop consent prompts from Haven with HMAC-SHA256, mirror focus-aware notifications, inject Haven TOTP codes straight into panes, and throw media, URLs, or clipboard text across devices.
+
 ## Status
 
-Early, and honest about it. M0, M0.5, M1, M2 (save for an unscheduled system-wide global shortcut), and M3 (`0.2.0` Paired-Limb cycle: M3.1 bilateral peer pairing, M3.2 mirrored authentication and HMAC-signed cross-limb consent, M3.3 focus-aware bidirectional notifications, and M3.4 unified constellation + paired-Haven session tree, cross-limb pane handoff, and symmetric media/web/clipboard throw) are shipped: session restore (including re-attaching multiplexer sessions in order), the authenticated HTTP MCP listener with symmetric `initialize` tap-to-pair and durable `peers.json` (`0600`, SHA-256 inbound hashes only), the outbound `HavenPeerClient` with HMAC-SHA256 cross-limb consent co-signing, focus-aware notification mirroring (`CompositeNotifier` + burst-5 `TokenBucket`) and unfocused `OSC 133;D` long-command alerts, the `!haven` Limb Status Pill and Haven Alerts inbox, the inline Haven stalled SSH Auth Bar, Operator-only `insert-peer-totp` (`Ctrl+Shift+Y`), the hierarchical `session-tree` picker (`Ctrl+Shift+S`) and one-click tiled `open-session-grid`, cross-limb `handoff-to-peer` (`Ctrl+Shift+H`), symmetric `present-to-peer` (`present_media`, `present_web`, `write_clipboard`), the Settings dialog, Tier-3 standing policies, `PolicyChange` and Tier-4 irreversible per-action gating, and the summonable scratch quick terminal all work today. The engine, pane mobility, peer pairing, cross-limb auth/consent/notifications/handoff, and agent surface are covered by 241 tests. Most run with no display at all; the GTK widget tests run under Xvfb in CI. GPU compositing to a physical Wayland output is still not exercised by the suite.
+`1.0.0` ships M0, M0.5, M1, M2 (save for an unscheduled system-wide global shortcut), and M3 (bilateral peer pairing with Haven `v6.0.0` over userspace tunnels or SSH forwards, inbound `--http-allow-ip` / `[peer] http_allowed_ips` source-CIDR filtering and live `allow_http_pairing` lock, mirrored authentication and HMAC-signed cross-limb consent, focus-aware bidirectional notifications, unified constellation + paired-Haven session tree, cross-limb pane handoff, and symmetric media/web/clipboard throw): session restore (including re-attaching multiplexer sessions in order), the authenticated HTTP MCP listener with symmetric `initialize` tap-to-pair and durable `peers.json` (`0600`, SHA-256 inbound hashes only), the outbound `HavenPeerClient` with HMAC-SHA256 cross-limb consent co-signing, focus-aware notification mirroring (`CompositeNotifier` + burst-5 `TokenBucket`) and unfocused `OSC 133;D` long-command alerts, the `!haven` Limb Status Pill and Haven Alerts inbox, the inline Haven stalled SSH Auth Bar, Operator-only `insert-peer-totp` (`Ctrl+Shift+Y`), the hierarchical `session-tree` picker (`Ctrl+Shift+S`) and one-click tiled `open-session-grid`, cross-limb `handoff-to-peer` (`Ctrl+Shift+H`), symmetric `present-to-peer` (`present_media`, `present_web`, `write_clipboard`), the Settings dialog, Tier-3 standing policies, `PolicyChange` and Tier-4 irreversible per-action gating, and the summonable scratch quick terminal work today. The engine, pane mobility, peer pairing, cross-limb auth/consent/notifications/handoff, and agent surface are covered by automated headless and Xvfb GTK tests. GPU compositing to a physical Wayland output is still not exercised by the suite.
 
 Working today:
 
@@ -262,7 +264,7 @@ End Session sits in its own menu section, behind a confirmation that names the s
 
 Labels follow the Haven convention: **title is the session name, subtitle is the host** (this machine's hostname for local sessions, the SSH host for remote ones). Tabs and the picker both use two lines, title prominent and subtitle dimmer, with the title ellipsised so wrapped tabs stay readable (**View -> Toggle Tab Hostnames** hides the subtitle row to halve tab height when space is tight). Session numbers are gone: once sessions are named, an index is redundant noise.
 
-The toolbar is glyph-only with tooltips (`+ → ↓ ↗ ⌘ ?`), measured at 157 px against 505 px for the labelled version. The full verb names live in the menus.
+The toolbar is glyph-only with tooltips (`+ → ↓ ↗ ⌘ ? ☰`), keeping a persistent `☰` button on the right edge so the menu bar can always be shown or hidden (`Ctrl+Shift+M`) with the mouse. The full verb names live in the menus.
 
 ## Standing policies (Tier 3)
 
@@ -282,9 +284,15 @@ mutiny ctl revoke-policy 1
 
 The MCP surface mirrors Haven's vocabulary: `propose_policy`, `list_policies`, `install_policy`, `revoke_policy`. An agent cannot install its own proposal: `install_policy` and `revoke_policy` never ride on an `Allow Session` grant and cannot be included in a policy scope.
 
+## Languages
+
+Available in 12 languages matching [Haven](https://github.com/GlassHaven/Haven): English, Chinese (Simplified), Spanish, Hindi, Arabic (with RTL layout support while keeping the terminal grid left-to-right), Portuguese, Bengali, Russian, Japanese, Korean, French, and German. By default the UI follows `MUTINY_LANG` / `LC_ALL` / `LANG`; you can override it under **Edit → Settings → Language** (`[ui] language` in `config.toml`).
+
+Every UI string is checked in CI against hardcoded GTK literals (`./scripts/check-i18n-hardcoded.sh`), 100% key and `{placeholder}` parity across all 12 catalogs (`python3 scripts/check-i18n-coverage.py`), and an up-to-date `docs/i18n/strings.json` export (`python3 scripts/i18n_export.py`). You can improve translations or start a new language via [docs/translate.html](docs/translate.html) with no local build required.
+
 ## Settings
 
-`Ctrl+Shift+,` or Edit → Settings opens a dialog covering **every** key in the config store: font, all colours including the 16 ANSI entries, geometry, scrollback, `[sessions]`, `[peer]`, and `[notifications]`. Save writes `config.toml`, which live-reloads, so most changes apply without a restart. Reset to Defaults writes the defaults back.
+`Ctrl+Shift+,` or Edit → Settings opens a dialog covering **every** key in the config store: `[ui]` language, font, all colours including the 16 ANSI entries, geometry, scrollback, `[sessions]`, `[peer]`, and `[notifications]`. Save writes `config.toml`, which live-reloads, so most changes apply without a restart. Reset to Defaults writes the defaults back.
 
 A test counts the dialog's editable widgets against the number of config keys, so adding a key without exposing it fails the build rather than silently leaving it unreachable.
 
@@ -315,6 +323,9 @@ Precedence is **CLI flag, then config file, then built-in default**. The flags `
 Every key, with its default:
 
 ```toml
+[ui]
+language = "auto"              # "auto" (follow LANG/LC_ALL) or en/ar/bn/de/es/fr/hi/ja/ko/pt/ru/zh
+
 [font]
 family = "Monospace"
 size = 11                      # points, clamped 6..72
@@ -363,6 +374,9 @@ root_session = "meta"          # constellation root session nesting sibling orga
 relay_unfocused_consent = true # auto-relay parked consent prompts to a connected Haven signer when unfocused
 unfocused_grace_ms = 1500      # clamped 0..60000; delay before unfocused consent auto-relays
 # default_haven_ssh_profile = "workstation"   # optional Haven SSH profile ID for handoff-to-peer / present-to-peer
+allow_http_pairing = true      # false rejects unauthenticated initialize pairing requests with 401
+http_allowed_ips = []          # source IPs or CIDRs allowed on --http-bind; empty permits any peer reaching the bound address
+# haven_ca_cert = "/path/to/haven-mcp-ca.pem"  # optional exported Haven CA PEM for https:// endpoints (OpenVPN, AnyConnect, Always HTTPS)
 
 [notifications]
 long_command_secs = 20         # unfocused OSC 133;D command threshold in seconds; 0 disables
@@ -421,6 +435,8 @@ Not implemented: animation frames, file and shared-memory transmission, unicode 
 | Action | Chord |
 | --- | --- |
 | New window / new tab / close pane | `Ctrl+Shift+N` / `T` / `W` |
+| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` (or `Ctrl+PageDown` / `Ctrl+PageUp`) |
+| Jump to tab 1–8 / last tab | `Alt+1`–`Alt+8` / `Alt+9` |
 | Split right / split down | `Ctrl+Shift+R` / `E` |
 | Detach split to window | `Ctrl+Shift+D` |
 | Focus next / previous pane | `Ctrl+Shift+]` / `[` |

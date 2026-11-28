@@ -12,12 +12,14 @@
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use gtk4::gio::prelude::*;
 use serde_json::{Value, json};
 
 use crate::crypto;
@@ -58,6 +60,7 @@ impl Default for PeerPollConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedPeerUrl {
+    pub tls: bool,
     pub host: String,
     pub port: u16,
     pub path: String,
@@ -292,8 +295,23 @@ fn is_allowed_v6(v6: Ipv6Addr, allow_lan: bool) -> bool {
     false
 }
 
-/// Parses `http://host[:port][/path]` and validates that literal IPs obey the
-/// plaintext tunnel/loopback policy before any socket is opened.
+fn is_valid_tls_target_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => !v4.is_unspecified() && !v4.is_broadcast() && !v4.is_multicast(),
+        IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return !mapped.is_unspecified()
+                    && !mapped.is_broadcast()
+                    && !mapped.is_multicast();
+            }
+            !v6.is_unspecified() && !v6.is_multicast()
+        }
+    }
+}
+
+/// Parses `http://host[:port][/path]` or `https://host[:port][/path]` and
+/// validates that literal IPs obey the plaintext tunnel/loopback policy (for
+/// `http://`) or unicast target rules (for `https://`) before opening a socket.
 pub fn parse_and_validate_peer_url(raw: &str, allow_lan: bool) -> Result<ParsedPeerUrl, String> {
     let url = raw.trim();
     if url.is_empty() {
@@ -304,14 +322,15 @@ pub fn parse_and_validate_peer_url(raw: &str, allow_lan: bool) -> Result<ParsedP
             "peer URL must not contain whitespace or control characters",
         ));
     }
-    if url.starts_with("https://") {
-        return Err(String::from(
-            "HTTPS is not supported by the stdlib peer client; use an SSH loopback forward or WireGuard/Yggdrasil http:// endpoint",
+    let (tls, default_port, rest) = if let Some(r) = url.strip_prefix("https://") {
+        (true, 443u16, r)
+    } else if let Some(r) = url.strip_prefix("http://") {
+        (false, 80u16, r)
+    } else {
+        return Err(format!(
+            "peer URL {url:?} must start with http:// or https://"
         ));
-    }
-    let rest = url
-        .strip_prefix("http://")
-        .ok_or_else(|| format!("peer URL {url:?} must start with http://"))?;
+    };
     if rest.contains('#') {
         return Err(String::from("peer URL must not contain a #fragment"));
     }
@@ -336,7 +355,7 @@ pub fn parse_and_validate_peer_url(raw: &str, allow_lan: bool) -> Result<ParsedP
         let ipv6_lit = &after_open[..close_idx];
         let port_part = &after_open[close_idx + 1..];
         let port = if port_part.is_empty() {
-            80u16
+            default_port
         } else if let Some(p_str) = port_part.strip_prefix(':') {
             parse_port(p_str)?
         } else {
@@ -347,9 +366,15 @@ pub fn parse_and_validate_peer_url(raw: &str, allow_lan: bool) -> Result<ParsedP
         let ip: Ipv6Addr = ipv6_lit
             .parse()
             .map_err(|_| format!("invalid IPv6 literal [{ipv6_lit}]"))?;
-        if !is_allowed_plaintext_ip(IpAddr::V6(ip), allow_lan) {
+        if tls {
+            if !is_valid_tls_target_ip(IpAddr::V6(ip)) {
+                return Err(format!(
+                    "refusing HTTPS to unspecified or multicast IP [{ip}]"
+                ));
+            }
+        } else if !is_allowed_plaintext_ip(IpAddr::V6(ip), allow_lan) {
             return Err(format!(
-                "refusing plaintext HTTP to public or unspecified IP [{ip}]; use loopback or a WireGuard/Yggdrasil/private tunnel"
+                "refusing plaintext HTTP to public or unspecified IP [{ip}]; use https://, loopback, or a WireGuard/Yggdrasil/private tunnel"
             ));
         }
         (ipv6_lit.to_owned(), port, true)
@@ -357,7 +382,7 @@ pub fn parse_and_validate_peer_url(raw: &str, allow_lan: bool) -> Result<ParsedP
         let mut parts = authority.split(':');
         let host_part = parts.next().unwrap_or_default();
         let port = match (parts.next(), parts.next()) {
-            (None, None) => 80u16,
+            (None, None) => default_port,
             (Some(p_str), None) => parse_port(p_str)?,
             (_, Some(_)) => {
                 return Err(String::from(
@@ -369,32 +394,39 @@ pub fn parse_and_validate_peer_url(raw: &str, allow_lan: bool) -> Result<ParsedP
             return Err(String::from("peer URL is missing a host"));
         }
         if let Ok(ip) = host_part.parse::<IpAddr>() {
-            if !is_allowed_plaintext_ip(ip, allow_lan) {
+            if tls {
+                if !is_valid_tls_target_ip(ip) {
+                    return Err(format!(
+                        "refusing HTTPS to unspecified, broadcast, or multicast IP {ip}"
+                    ));
+                }
+            } else if !is_allowed_plaintext_ip(ip, allow_lan) {
                 return Err(format!(
-                    "refusing plaintext HTTP to public or unspecified IP {ip}; use loopback or a WireGuard/Yggdrasil/private tunnel"
+                    "refusing plaintext HTTP to public or unspecified IP {ip}; use https://, loopback, or a WireGuard/Yggdrasil/private tunnel"
                 ));
             }
-        } else if !host_part.eq_ignore_ascii_case("localhost") && !allow_lan {
+        } else if !tls && !host_part.eq_ignore_ascii_case("localhost") && !allow_lan {
             return Err(format!(
-                "refusing non-loopback hostname {host_part:?} over plaintext HTTP; pass a tunnel IP literal or --allow-lan-peer"
+                "refusing non-loopback hostname {host_part:?} over plaintext HTTP; use https://, a tunnel IP literal, or --allow-lan-peer"
             ));
         }
         (host_part.to_owned(), port, false)
     };
 
     let host_header = if bracketed {
-        if port == 80 {
+        if port == default_port {
             format!("[{host}]")
         } else {
             format!("[{host}]:{port}")
         }
-    } else if port == 80 {
+    } else if port == default_port {
         host.clone()
     } else {
         format!("{host}:{port}")
     };
 
     Ok(ParsedPeerUrl {
+        tls,
         host,
         port,
         path: path.to_owned(),
@@ -417,7 +449,11 @@ fn resolve_checked_addrs(
     allow_lan: bool,
 ) -> Result<Vec<SocketAddr>, String> {
     if let Ok(ip) = parsed.host.parse::<IpAddr>() {
-        if !is_allowed_plaintext_ip(ip, allow_lan) {
+        if parsed.tls {
+            if !is_valid_tls_target_ip(ip) {
+                return Err(format!("refusing HTTPS to disallowed IP {ip}"));
+            }
+        } else if !is_allowed_plaintext_ip(ip, allow_lan) {
             return Err(format!("refusing plaintext HTTP to disallowed IP {ip}"));
         }
         return Ok(vec![SocketAddr::new(ip, parsed.port)]);
@@ -439,7 +475,15 @@ fn resolve_checked_addrs(
         ));
     }
     for addr in &addrs {
-        if !is_allowed_plaintext_ip(addr.ip(), allow_lan) {
+        if parsed.tls {
+            if !is_valid_tls_target_ip(addr.ip()) {
+                return Err(format!(
+                    "refusing HTTPS to {} because it resolved to disallowed IP {}",
+                    parsed.host,
+                    addr.ip()
+                ));
+            }
+        } else if !is_allowed_plaintext_ip(addr.ip(), allow_lan) {
             return Err(format!(
                 "refusing plaintext HTTP to {} because it resolved to disallowed IP {}",
                 parsed.host,
@@ -450,6 +494,110 @@ fn resolve_checked_addrs(
     Ok(addrs)
 }
 
+struct GioTlsStream(gtk4::gio::TlsClientConnection);
+
+impl Read for GioTlsStream {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0
+            .input_stream()
+            .read(buf, gtk4::gio::Cancellable::NONE)
+            .map_err(|e| io::Error::other(e.to_string()))
+    }
+}
+
+impl Write for GioTlsStream {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0
+            .output_stream()
+            .write(buf, gtk4::gio::Cancellable::NONE)
+            .map(|n| n.max(0) as usize)
+            .map_err(|e| io::Error::other(e.to_string()))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0
+            .output_stream()
+            .flush(gtk4::gio::Cancellable::NONE)
+            .map_err(|e| io::Error::other(e.to_string()))
+    }
+}
+
+fn connect_tls_stream(
+    parsed: &ParsedPeerUrl,
+    addrs: &[SocketAddr],
+    read_timeout: Duration,
+    ca_cert: Option<&Path>,
+) -> Result<GioTlsStream, String> {
+    let pinned_database = match ca_cert {
+        Some(path) => Some(
+            gtk4::gio::TlsFileDatabase::new(path)
+                .map_err(|e| format!("failed to load Haven TLS CA PEM {}: {e}", path.display()))?,
+        ),
+        None => None,
+    };
+    let client = gtk4::gio::SocketClient::new();
+    client.set_timeout(CONNECT_TIMEOUT.as_secs().max(1) as u32);
+
+    let mut last_err = None;
+    let mut tcp_conn_opt = None;
+    for addr in addrs {
+        let inet_addr = gtk4::gio::InetSocketAddress::from(*addr);
+        match gtk4::gio::prelude::SocketClientExt::connect(
+            &client,
+            &inet_addr,
+            gtk4::gio::Cancellable::NONE,
+        ) {
+            Ok(conn) => {
+                tcp_conn_opt = Some(conn);
+                break;
+            }
+            Err(e) => last_err = Some(e.to_string()),
+        }
+    }
+    let tcp_conn = tcp_conn_opt.ok_or_else(|| {
+        format!(
+            "TLS TCP connect to {} failed: {}",
+            parsed.host_header,
+            last_err.unwrap_or_else(|| String::from("no addresses"))
+        )
+    })?;
+    tcp_conn
+        .socket()
+        .set_timeout(read_timeout.as_secs().max(1) as u32);
+
+    let identity = gtk4::gio::NetworkAddress::new(&parsed.host, parsed.port);
+    let tls_conn = gtk4::gio::TlsClientConnection::new(&tcp_conn, Some(&identity))
+        .map_err(|e| format!("TLS init failed (ensure glib-networking is installed): {e}"))?;
+    if let Some(database) = pinned_database {
+        // Replace, rather than augment, the system database for this connection.
+        // accept-certificate fires only after ordinary verification fails, so a
+        // callback alone would let an unrelated system-trusted certificate bypass
+        // the operator-selected Haven CA.
+        tls_conn.set_database(Some(&database));
+    }
+    tls_conn
+        .handshake(gtk4::gio::Cancellable::NONE)
+        .map_err(|e| format!("TLS handshake with {} failed: {e}", parsed.host_header))?;
+    Ok(GioTlsStream(tls_conn))
+}
+
+trait ReadWrite: Read + Write {}
+impl<T: Read + Write> ReadWrite for T {}
+
+std::thread_local! {
+    static THREAD_CA_CERT: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+fn set_thread_ca_cert(path: Option<PathBuf>) {
+    THREAD_CA_CERT.with(|slot| {
+        *slot.borrow_mut() = path;
+    });
+}
+
+fn current_thread_ca_cert() -> Option<PathBuf> {
+    THREAD_CA_CERT.with(|slot| slot.borrow().clone())
+}
+
 /// Sends one HTTP/1.1 POST carrying `payload` and returns `(http_status, body_text)`.
 pub fn http_post_json(
     url: &str,
@@ -458,36 +606,30 @@ pub fn http_post_json(
     read_timeout: Duration,
     allow_lan: bool,
 ) -> Result<(u16, String), String> {
+    let inherited = current_thread_ca_cert();
+    http_post_json_with_ca(
+        url,
+        bearer_token,
+        payload,
+        read_timeout,
+        allow_lan,
+        inherited.as_deref(),
+    )
+}
+
+/// Sends one HTTP/1.1 or HTTPS POST carrying `payload` (verifying against
+/// `ca_cert` when provided on `https://`) and returns `(http_status, body_text)`.
+pub fn http_post_json_with_ca(
+    url: &str,
+    bearer_token: Option<&str>,
+    payload: &Value,
+    read_timeout: Duration,
+    allow_lan: bool,
+    ca_cert: Option<&Path>,
+) -> Result<(u16, String), String> {
     let parsed = parse_and_validate_peer_url(url, allow_lan)?;
     let addrs = resolve_checked_addrs(&parsed, allow_lan)?;
     let body = serde_json::to_vec(payload).map_err(|e| format!("JSON encode error: {e}"))?;
-
-    let mut last_err = None;
-    let mut stream_opt = None;
-    for addr in addrs {
-        match TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT) {
-            Ok(s) => {
-                stream_opt = Some(s);
-                break;
-            }
-            Err(e) => last_err = Some(e),
-        }
-    }
-    let mut stream = stream_opt.ok_or_else(|| {
-        format!(
-            "connect to {} failed: {}",
-            parsed.host_header,
-            last_err
-                .map(|e| e.to_string())
-                .unwrap_or_else(|| String::from("no addresses"))
-        )
-    })?;
-    stream
-        .set_write_timeout(Some(WRITE_TIMEOUT))
-        .map_err(|e| format!("set_write_timeout: {e}"))?;
-    stream
-        .set_read_timeout(Some(read_timeout))
-        .map_err(|e| format!("set_read_timeout: {e}"))?;
 
     if let Some(tok) = bearer_token
         && tok.chars().any(|c| c == '\r' || c == '\n')
@@ -510,13 +652,45 @@ pub fn http_post_json(
         body.len()
     ));
 
-    stream
+    let mut io_stream: Box<dyn ReadWrite> = if parsed.tls {
+        Box::new(connect_tls_stream(&parsed, &addrs, read_timeout, ca_cert)?)
+    } else {
+        let mut last_err = None;
+        let mut stream_opt = None;
+        for addr in addrs {
+            match TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT) {
+                Ok(s) => {
+                    stream_opt = Some(s);
+                    break;
+                }
+                Err(e) => last_err = Some(e),
+            }
+        }
+        let stream = stream_opt.ok_or_else(|| {
+            format!(
+                "connect to {} failed: {}",
+                parsed.host_header,
+                last_err
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| String::from("no addresses"))
+            )
+        })?;
+        stream
+            .set_write_timeout(Some(WRITE_TIMEOUT))
+            .map_err(|e| format!("set_write_timeout: {e}"))?;
+        stream
+            .set_read_timeout(Some(read_timeout))
+            .map_err(|e| format!("set_read_timeout: {e}"))?;
+        Box::new(stream)
+    };
+
+    io_stream
         .write_all(req_head.as_bytes())
-        .and_then(|()| stream.write_all(&body))
-        .and_then(|()| stream.flush())
+        .and_then(|()| io_stream.write_all(&body))
+        .and_then(|()| io_stream.flush())
         .map_err(|e| format!("HTTP write failed: {e}"))?;
 
-    let mut reader = BufReader::new(stream);
+    let mut reader = BufReader::new(io_stream);
     let mut status_line = String::new();
     let n = read_bounded_line(&mut reader, &mut status_line, 4096)?;
     if n == 0 {
@@ -533,6 +707,7 @@ pub fn http_post_json(
 
     let mut content_length: Option<usize> = None;
     let mut is_chunked = false;
+    let mut saw_terminator = false;
     for _ in 0..MAX_HEADER_LINES {
         let mut line = String::new();
         let count = read_bounded_line(&mut reader, &mut line, 8192)?;
@@ -541,28 +716,56 @@ pub fn http_post_json(
         }
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
+            saw_terminator = true;
             break;
         }
-        if let Some((k, v)) = trimmed.split_once(':') {
-            match k.trim().to_ascii_lowercase().as_str() {
-                "content-length" => {
-                    let len: usize = v
-                        .trim()
-                        .parse()
-                        .map_err(|_| format!("invalid Content-Length {:?}", v.trim()))?;
-                    if len > MAX_RESPONSE_BYTES {
-                        return Err(format!(
-                            "HTTP response Content-Length {len} exceeds {MAX_RESPONSE_BYTES} byte cap"
-                        ));
-                    }
-                    content_length = Some(len);
+        let Some((k, v)) = trimmed.split_once(':') else {
+            return Err(format!("malformed HTTP response header: {trimmed:?}"));
+        };
+        match k.trim().to_ascii_lowercase().as_str() {
+            "content-length" => {
+                if content_length.is_some() {
+                    return Err(String::from(
+                        "duplicate Content-Length header in HTTP response",
+                    ));
                 }
-                "transfer-encoding" if v.to_ascii_lowercase().contains("chunked") => {
-                    is_chunked = true;
+                let val = v.trim();
+                if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err(format!("invalid Content-Length {val:?}"));
                 }
-                _ => {}
+                let len: usize = val
+                    .parse()
+                    .map_err(|_| format!("invalid Content-Length {val:?}"))?;
+                if len > MAX_RESPONSE_BYTES {
+                    return Err(format!(
+                        "HTTP response Content-Length {len} exceeds {MAX_RESPONSE_BYTES} byte cap"
+                    ));
+                }
+                content_length = Some(len);
             }
+            "transfer-encoding" => {
+                let tokens: Vec<String> = v
+                    .split(',')
+                    .map(|t| t.trim().to_ascii_lowercase())
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                if tokens.as_slice() != ["chunked"] {
+                    return Err(format!("unsupported Transfer-Encoding {v:?}"));
+                }
+                is_chunked = true;
+            }
+            _ => {}
         }
+    }
+    if !saw_terminator {
+        return Err(format!(
+            "HTTP response exceeded {MAX_HEADER_LINES} header lines without terminator"
+        ));
+    }
+    if is_chunked && content_length.is_some() {
+        return Err(String::from(
+            "ambiguous HTTP response with both Transfer-Encoding and Content-Length",
+        ));
     }
 
     let resp_bytes = if is_chunked {
@@ -627,8 +830,23 @@ fn read_chunked_body<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, String> {
         let chunk_len = usize::from_str_radix(hex_part, 16)
             .map_err(|_| format!("invalid chunk size {hex_part:?}"))?;
         if chunk_len == 0 {
-            let mut tail = String::new();
-            let _ = read_bounded_line(reader, &mut tail, 1024);
+            let mut saw_end = false;
+            for _ in 0..MAX_HEADER_LINES {
+                let mut trailer = String::new();
+                let tn = read_bounded_line(reader, &mut trailer, 1024)?;
+                if tn == 0 {
+                    return Err(String::from("unexpected EOF in chunked response trailers"));
+                }
+                if trailer == "\r\n" {
+                    saw_end = true;
+                    break;
+                }
+            }
+            if !saw_end {
+                return Err(String::from(
+                    "chunked response trailers missing terminating CRLF",
+                ));
+            }
             break;
         }
         if out.len().saturating_add(chunk_len) > MAX_RESPONSE_BYTES {
@@ -645,6 +863,9 @@ fn read_chunked_body<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, String> {
         reader
             .read_exact(&mut crlf)
             .map_err(|e| format!("chunk CRLF read failed: {e}"))?;
+        if crlf != *b"\r\n" {
+            return Err(String::from("chunk data missing required CRLF terminator"));
+        }
     }
     Ok(out)
 }
@@ -909,11 +1130,20 @@ pub struct HavenPeerClientHandle {
 
 impl HavenPeerClientHandle {
     pub fn spawn(initial_peers: Vec<OutboundHavenPeer>, cfg: PeerPollConfig) -> Self {
+        Self::spawn_with_ca_cert(initial_peers, cfg, Arc::new(RwLock::new(None)))
+    }
+
+    pub fn spawn_with_ca_cert(
+        initial_peers: Vec<OutboundHavenPeer>,
+        cfg: PeerPollConfig,
+        ca_cert: Arc<RwLock<Option<PathBuf>>>,
+    ) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::sync_channel::<PeerClientCommand>(64);
         let (evt_tx, evt_rx) = mpsc::sync_channel::<PeerClientEvent>(128);
         let cmd_tx_internal = cmd_tx.clone();
-        let join =
-            thread::spawn(move || worker_loop(initial_peers, cfg, cmd_rx, cmd_tx_internal, evt_tx));
+        let join = thread::spawn(move || {
+            worker_loop(initial_peers, cfg, ca_cert, cmd_rx, cmd_tx_internal, evt_tx)
+        });
         Self {
             cmd_tx,
             evt_rx,
@@ -1226,9 +1456,14 @@ fn find_tracked<'a>(
         .or_else(|| tracked.values().find(|t| t.peer.label == id_or_label))
 }
 
+fn read_ca_cert(ca_cert_slot: &Arc<RwLock<Option<PathBuf>>>) -> Option<PathBuf> {
+    ca_cert_slot.read().ok().and_then(|g| g.clone())
+}
+
 fn worker_loop(
     initial_peers: Vec<OutboundHavenPeer>,
     cfg: PeerPollConfig,
+    ca_cert_slot: Arc<RwLock<Option<PathBuf>>>,
     cmd_rx: Receiver<PeerClientCommand>,
     cmd_tx_self: SyncSender<PeerClientCommand>,
     evt_tx: SyncSender<PeerClientEvent>,
@@ -1256,6 +1491,7 @@ fn worker_loop(
     }
 
     loop {
+        set_thread_ca_cert(read_ca_cert(&ca_cert_slot));
         let now = Instant::now();
         let next_wakeup = tracked
             .values()
@@ -1328,12 +1564,14 @@ fn worker_loop(
                 rpc_seq = rpc_seq.wrapping_add(1);
                 let seq = rpc_seq;
                 let allow_lan = cfg.allow_lan;
+                let ca_cert = read_ca_cert(&ca_cert_slot);
                 let evt_cl = evt_tx.clone();
                 let cmd_cl = cmd_tx_self.clone();
                 let existing_peers: Vec<OutboundHavenPeer> =
                     tracked.values().map(|t| t.peer.clone()).collect();
                 thread::spawn(move || {
                     let _guard = slot;
+                    set_thread_ca_cert(ca_cert);
                     let pair_res = run_pair_outbound(
                         seq,
                         &label,
@@ -1388,9 +1626,11 @@ fn worker_loop(
                 let url = entry.peer.url.clone();
                 let tok = entry.peer.bearer_token.clone();
                 let allow_lan = cfg.allow_lan;
+                let ca_cert = read_ca_cert(&ca_cert_slot);
                 let evt_cl = evt_tx.clone();
                 thread::spawn(move || {
                     let _guard = slot;
+                    set_thread_ca_cert(ca_cert);
                     let res = fetch_signing_secret(&url, &tok, seq, allow_lan)
                         .map(|(sec_b64, key_id)| (peer_id, sec_b64, key_id));
                     let _ = evt_cl.send(PeerClientEvent::SignerEnrolled {
@@ -1445,9 +1685,11 @@ fn worker_loop(
                 let url = entry.peer.url.clone();
                 let tok = entry.peer.bearer_token.clone();
                 let allow_lan = cfg.allow_lan;
+                let ca_cert = read_ca_cert(&ca_cert_slot);
                 let evt_cl = evt_tx.clone();
                 thread::spawn(move || {
                     let _guard = slot;
+                    set_thread_ca_cert(ca_cert);
                     let args = json!({
                         "request_id": request_id,
                         "sandbox_id": sandbox_id,
@@ -1484,7 +1726,7 @@ fn worker_loop(
             }) => {
                 if let Some(entry) = tracked.get_mut(&peer_id) {
                     rpc_seq = rpc_seq.wrapping_add(1);
-                    let _ = call_remote_tool(
+                    let _ = call_remote_tool_with_timeout(
                         &entry.peer.url,
                         &entry.peer.bearer_token,
                         rpc_seq,
@@ -1493,6 +1735,7 @@ fn worker_loop(
                             "password": password,
                             "rememberPassword": remember_password,
                         }),
+                        PAIRING_READ_TIMEOUT,
                         cfg.allow_lan,
                     );
                     rpc_seq = rpc_seq.wrapping_add(1);
@@ -1541,9 +1784,11 @@ fn worker_loop(
                 let url = entry.peer.url.clone();
                 let tok = entry.peer.bearer_token.clone();
                 let allow_lan = cfg.allow_lan;
+                let ca_cert = read_ca_cert(&ca_cert_slot);
                 let evt_cl = evt_tx.clone();
                 thread::spawn(move || {
                     let _guard = slot;
+                    set_thread_ca_cert(ca_cert);
                     match fetch_totp_list(&url, &tok, seq, allow_lan) {
                         Ok(mut secrets) => {
                             if secrets.is_empty() {
@@ -1606,9 +1851,11 @@ fn worker_loop(
                 let url = entry.peer.url.clone();
                 let tok = entry.peer.bearer_token.clone();
                 let allow_lan = cfg.allow_lan;
+                let ca_cert = read_ca_cert(&ca_cert_slot);
                 let evt_cl = evt_tx.clone();
                 thread::spawn(move || {
                     let _guard = slot;
+                    set_thread_ca_cert(ca_cert);
                     match fetch_fresh_totp_code(&url, &tok, seq, &totp_secret_id, allow_lan) {
                         Ok(code) => {
                             let _ = evt_cl
@@ -1737,10 +1984,12 @@ fn worker_loop(
                 let url = entry.peer.url.clone();
                 let tok = entry.peer.bearer_token.clone();
                 let allow_lan = cfg.allow_lan;
+                let ca_cert = read_ca_cert(&ca_cert_slot);
                 let evt_cl = evt_tx.clone();
                 let cmd_cl = cmd_tx_self.clone();
                 thread::spawn(move || {
                     let _guard = slot;
+                    set_thread_ca_cert(ca_cert);
                     let res = execute_handoff_to_peer(
                         &url,
                         &tok,
@@ -1793,9 +2042,11 @@ fn worker_loop(
                 let url = entry.peer.url.clone();
                 let tok = entry.peer.bearer_token.clone();
                 let allow_lan = cfg.allow_lan;
+                let ca_cert = read_ca_cert(&ca_cert_slot);
                 let evt_cl = evt_tx.clone();
                 thread::spawn(move || {
                     let _guard = slot;
+                    set_thread_ca_cert(ca_cert);
                     let res = execute_present_to_peer(
                         &url,
                         &tok,
@@ -2062,11 +2313,17 @@ fn run_pair_outbound(
     } else {
         PAIRING_READ_TIMEOUT
     };
+    let local_host = crate::mux::local_hostname();
+    let client_name = if local_host.trim().is_empty() {
+        String::from("mutiny")
+    } else {
+        format!("mutiny ({})", local_host.trim())
+    };
     let params = json!({
         "protocolVersion": "2025-03-26",
         "capabilities": {},
         "clientInfo": {
-            "name": "mutiny",
+            "name": client_name,
             "version": env!("CARGO_PKG_VERSION"),
         }
     });
@@ -3172,6 +3429,10 @@ mod tests {
             "http://[fd12:3456::1]:8740/mcp",
             "http://[200:abcd:1234::1]:8740/mcp",
             "http://[3ff:ffff::1]:8740/mcp",
+            "https://127.0.0.1:8731/mcp",
+            "https://10.8.0.2:8730/mcp",
+            "https://[200:abcd:1234::1]:8730/mcp",
+            "https://haven-gw.internal:8730/mcp",
         ] {
             assert!(
                 parse_and_validate_peer_url(allowed, false).is_ok(),
@@ -3186,11 +3447,12 @@ mod tests {
             "http://100.128.0.1:8740/mcp",
             "http://0.0.0.0:8740/mcp",
             "http://[::]:8740/mcp",
+            "https://0.0.0.0:8740/mcp",
+            "https://[::]:8740/mcp",
             "http://[2606:4700:4700::1111]:8740/mcp",
             "http://[400::1]:8740/mcp",
             "http://[::ffff:8.8.8.8]:8740/mcp",
             "http://example.com:8740/mcp",
-            "https://127.0.0.1:8740/mcp",
             "http://fe80::1:8740/mcp",
         ] {
             assert!(
@@ -3409,5 +3671,212 @@ mod tests {
             .expect_err("server rejecting unauthenticated get_app_info must fail closed");
         j2.join().unwrap();
         assert!(err.contains("pairingToken"));
+    }
+
+    #[test]
+    fn chunked_decoder_requires_exact_crlf_and_terminal_empty_line() {
+        let mut bad_crlf = BufReader::new(&b"1\r\nAxx0\r\n\r\n"[..]);
+        assert!(read_chunked_body(&mut bad_crlf).is_err());
+
+        let mut truncated = BufReader::new(&b"0\r\n"[..]);
+        assert!(read_chunked_body(&mut truncated).is_err());
+
+        let mut ok = BufReader::new(&b"4\r\nWiki\r\n5;ext=1\r\npedia\r\n0\r\n\r\n"[..]);
+        assert_eq!(read_chunked_body(&mut ok).unwrap(), b"Wikipedia");
+    }
+
+    struct TestTempDir(PathBuf);
+
+    impl TestTempDir {
+        fn new() -> Self {
+            let nonce = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path =
+                std::env::temp_dir().join(format!("mutiny-tls-pin-{}-{nonce}", std::process::id()));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+
+        fn file(&self, name: &str) -> String {
+            self.0.join(name).to_string_lossy().into_owned()
+        }
+    }
+
+    impl Drop for TestTempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct DefaultTlsDatabaseGuard {
+        backend: gtk4::gio::TlsBackend,
+        previous: gtk4::gio::TlsDatabase,
+    }
+
+    impl Drop for DefaultTlsDatabaseGuard {
+        fn drop(&mut self) {
+            self.backend.set_default_database(Some(&self.previous));
+        }
+    }
+
+    #[test]
+    fn configured_haven_ca_rejects_default_trusted_unrelated_certificate() {
+        use gtk4::gio::prelude::*;
+        use std::process::{Command, Stdio};
+
+        fn openssl(args: &[&str]) {
+            let output = Command::new("openssl")
+                .args(args)
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .output()
+                .expect("openssl is required for the TLS pinning test");
+            assert!(
+                output.status.success(),
+                "openssl {:?} failed: {}",
+                args,
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+
+        fn make_ca(dir: &TestTempDir, name: &str) {
+            openssl(&[
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-sha256",
+                "-nodes",
+                "-days",
+                "1",
+                "-subj",
+                &format!("/CN={name}"),
+                "-addext",
+                "basicConstraints=critical,CA:TRUE",
+                "-addext",
+                "keyUsage=critical,keyCertSign,cRLSign",
+                "-keyout",
+                &dir.file(&format!("{name}.key")),
+                "-out",
+                &dir.file(&format!("{name}.pem")),
+            ]);
+        }
+
+        fn make_server(dir: &TestTempDir, name: &str, ca: &str) {
+            openssl(&[
+                "req",
+                "-newkey",
+                "rsa:2048",
+                "-sha256",
+                "-nodes",
+                "-subj",
+                "/CN=localhost",
+                "-keyout",
+                &dir.file(&format!("{name}.key")),
+                "-out",
+                &dir.file(&format!("{name}.csr")),
+            ]);
+            std::fs::write(
+                dir.file(&format!("{name}.ext")),
+                "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost\n",
+            )
+            .unwrap();
+            openssl(&[
+                "x509",
+                "-req",
+                "-sha256",
+                "-days",
+                "1",
+                "-in",
+                &dir.file(&format!("{name}.csr")),
+                "-CA",
+                &dir.file(&format!("{ca}.pem")),
+                "-CAkey",
+                &dir.file(&format!("{ca}.key")),
+                "-CAcreateserial",
+                "-extfile",
+                &dir.file(&format!("{name}.ext")),
+                "-out",
+                &dir.file(&format!("{name}.pem")),
+            ]);
+        }
+
+        fn spawn_server(
+            cert_path: String,
+            key_path: String,
+        ) -> (u16, thread::JoinHandle<Result<(), String>>) {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let handle = thread::spawn(move || {
+                let cert = gtk4::gio::TlsCertificate::from_files(cert_path, key_path)
+                    .map_err(|e| e.to_string())?;
+                let (tcp, _) = listener.accept().map_err(|e| e.to_string())?;
+                let socket = gtk4::gio::Socket::from_fd(std::os::fd::OwnedFd::from(tcp))
+                    .map_err(|e| e.to_string())?;
+                let tcp = socket.connection_factory_create_connection();
+                let server = gtk4::gio::TlsServerConnection::new(&tcp, Some(&cert))
+                    .map_err(|e| e.to_string())?;
+                server
+                    .handshake(gtk4::gio::Cancellable::NONE)
+                    .map_err(|e| e.to_string())
+            });
+            (port, handle)
+        }
+
+        fn connect(port: u16, ca: &str) -> Result<GioTlsStream, String> {
+            let parsed = ParsedPeerUrl {
+                tls: true,
+                host: String::from("localhost"),
+                port,
+                path: String::from("/mcp"),
+                host_header: format!("localhost:{port}"),
+            };
+            let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+            connect_tls_stream(
+                &parsed,
+                &[addr],
+                Duration::from_secs(5),
+                Some(Path::new(ca)),
+            )
+        }
+
+        let dir = TestTempDir::new();
+        make_ca(&dir, "haven-ca");
+        make_ca(&dir, "other-ca");
+        make_server(&dir, "haven-server", "haven-ca");
+        make_server(&dir, "other-server", "other-ca");
+        let haven_ca = dir.file("haven-ca.pem");
+        let other_ca = dir.file("other-ca.pem");
+
+        let backend = gtk4::gio::TlsBackend::default();
+        let _guard = DefaultTlsDatabaseGuard {
+            previous: backend.default_database(),
+            backend: backend.clone(),
+        };
+        let other_db = gtk4::gio::TlsFileDatabase::new(&other_ca).unwrap();
+        backend.set_default_database(Some(&other_db));
+
+        // Positive control: the configured Haven CA must accept its own server even
+        // while GLib's default database contains only the unrelated CA.
+        let (good_port, good_server) =
+            spawn_server(dir.file("haven-server.pem"), dir.file("haven-server.key"));
+        let good_result = connect(good_port, &haven_ca);
+        good_server.join().unwrap().unwrap();
+        if let Err(err) = good_result {
+            panic!("Haven-signed server failed: {err}");
+        }
+
+        // This certificate is already accepted by the default database. The explicit
+        // Haven CA must still reject it; accept-certificate alone cannot do that.
+        let (bad_port, bad_server) =
+            spawn_server(dir.file("other-server.pem"), dir.file("other-server.key"));
+        let bad_result = connect(bad_port, &haven_ca);
+        let _ = bad_server.join().unwrap();
+        assert!(
+            bad_result.is_err(),
+            "system/default-trusted certificate bypassed the configured Haven CA"
+        );
     }
 }

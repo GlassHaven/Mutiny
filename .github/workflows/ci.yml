@@ -29,7 +29,7 @@ jobs:
         run: |
           set -eu
           pacman -Sy --noconfirm archlinux-keyring
-          pacman -Syu --noconfirm --needed git gtk4 rustup xorg-server-xvfb zstd fish tmux noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-dejavu
+          pacman -Syu --noconfirm --needed git glib-networking gtk4 python rustup xorg-server-xvfb zstd fish tmux noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-dejavu
           rustup default stable
           rustup component add clippy rustfmt
 
@@ -80,6 +80,14 @@ jobs:
           key: cargo-${{ github.job }}-${{ steps.versions.outputs.rustc }}-gtk${{ steps.versions.outputs.gtk4 }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             cargo-${{ github.job }}-${{ steps.versions.outputs.rustc }}-gtk${{ steps.versions.outputs.gtk4 }}-
+
+      - name: i18n hardcoded UI strings, 12-locale coverage, and export check
+        run: |
+          set -eu
+          ./scripts/check-i18n-hardcoded.sh
+          python3 scripts/check-i18n-coverage.py
+          python3 scripts/i18n_export.py
+          git diff --exit-code -- docs/i18n/strings.json
 
       - name: Format
         run: cargo fmt --check

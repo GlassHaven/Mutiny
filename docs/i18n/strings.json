@@ -1,0 +1,4799 @@
+{
+ "locales": [
+  "ar",
+  "bn",
+  "de",
+  "es",
+  "fr",
+  "hi",
+  "ja",
+  "ko",
+  "pt",
+  "ru",
+  "zh"
+ ],
+ "modules": [
+  {
+   "module": "Menus",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "menu_close_pane",
+     "en": "Close Pane",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "إغلاق اللوحة",
+      "bn": "পেন বন্ধ করুন",
+      "de": "Bereich schließen",
+      "es": "Cerrar panel",
+      "fr": "Fermer le volet",
+      "hi": "पैन बंद करें",
+      "ja": "ペインを閉じる",
+      "ko": "패널 닫기",
+      "pt": "Fechar painel",
+      "ru": "Закрыть панель",
+      "zh": "关闭窗格"
+     }
+    },
+    {
+     "name": "menu_close_pane_keeps_running",
+     "en": "Close Pane (session keeps running)",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "إغلاق اللوحة (تستمر الجلسة في العمل)",
+      "bn": "পেন বন্ধ করুন (সেশন চলতে থাকবে)",
+      "de": "Bereich schließen (Sitzung läuft weiter)",
+      "es": "Cerrar panel (la sesión sigue activa)",
+      "fr": "Fermer le volet (la session continue)",
+      "hi": "पैन बंद करें (सत्र चलता रहेगा)",
+      "ja": "ペインを閉じる（セッションは継続）",
+      "ko": "패널 닫기(세션 유지)",
+      "pt": "Fechar painel (a sessão continua)",
+      "ru": "Закрыть панель (сессия продолжит работу)",
+      "zh": "关闭窗格（会话继续运行）"
+     }
+    },
+    {
+     "name": "menu_close_tab",
+     "en": "Close Tab",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "إغلاق علامة التبويب",
+      "bn": "ট্যাব বন্ধ করুন",
+      "de": "Tab schließen",
+      "es": "Cerrar pestaña",
+      "fr": "Fermer l'onglet",
+      "hi": "टैब बंद करें",
+      "ja": "タブを閉じる",
+      "ko": "탭 닫기",
+      "pt": "Fechar aba",
+      "ru": "Закрыть вкладку",
+      "zh": "关闭标签页"
+     }
+    },
+    {
+     "name": "menu_close_tab_keeps_running",
+     "en": "Close Tab (session keeps running)",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "إغلاق التبويب (تستمر الجلسة في العمل)",
+      "bn": "ট্যাব বন্ধ করুন (সেশন চলতে থাকবে)",
+      "de": "Tab schließen (Sitzung läuft weiter)",
+      "es": "Cerrar pestaña (la sesión sigue activa)",
+      "fr": "Fermer l'onglet (la session continue)",
+      "hi": "टैब बंद करें (सत्र चलता रहेगा)",
+      "ja": "タブを閉じる（セッションは継続）",
+      "ko": "탭 닫기(세션 유지)",
+      "pt": "Fechar aba (a sessão continua)",
+      "ru": "Закрыть вкладку (сессия продолжит работу)",
+      "zh": "关闭标签页（会话继续运行）"
+     }
+    },
+    {
+     "name": "menu_close_window",
+     "en": "Close Window",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "إغلاق النافذة",
+      "bn": "উইন্ডো বন্ধ করুন",
+      "de": "Fenster schließen",
+      "es": "Cerrar ventana",
+      "fr": "Fermer la fenêtre",
+      "hi": "विंडो बंद करें",
+      "ja": "ウィンドウを閉じる",
+      "ko": "창 닫기",
+      "pt": "Fechar janela",
+      "ru": "Закрыть окно",
+      "zh": "关闭窗口"
+     }
+    },
+    {
+     "name": "menu_close_window_keeps_running",
+     "en": "Close Window (sessions keep running)",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "إغلاق النافذة (تستمر الجلسات في العمل)",
+      "bn": "উইন্ডো বন্ধ করুন (সেশন চলতে থাকবে)",
+      "de": "Fenster schließen (Sitzungen laufen weiter)",
+      "es": "Cerrar ventana (las sesiones siguen activas)",
+      "fr": "Fermer la fenêtre (les sessions continuent)",
+      "hi": "विंडो बंद करें (सत्र चलते रहेंगे)",
+      "ja": "ウィンドウを閉じる（セッションは継続）",
+      "ko": "창 닫기(세션 유지)",
+      "pt": "Fechar janela (as sessões continuam)",
+      "ru": "Закрыть окно (сессии продолжат работу)",
+      "zh": "关闭窗口（会话继续运行）"
+     }
+    },
+    {
+     "name": "menu_edit",
+     "en": "_Edit",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "تحرير (_E)",
+      "bn": "সম্পাদনা (_E)",
+      "de": "_Bearbeiten",
+      "es": "_Editar",
+      "fr": "_Édition",
+      "hi": "संपादित करें (_E)",
+      "ja": "編集(_E)",
+      "ko": "편집(_E)",
+      "pt": "_Editar",
+      "ru": "_Правка",
+      "zh": "编辑(_E)"
+     }
+    },
+    {
+     "name": "menu_haven",
+     "en": "_Haven",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "_Haven",
+      "bn": "_Haven",
+      "de": "_Haven",
+      "es": "_Haven",
+      "fr": "_Haven",
+      "hi": "_Haven",
+      "ja": "_Haven",
+      "ko": "_Haven",
+      "pt": "_Haven",
+      "ru": "_Haven",
+      "zh": "_Haven"
+     }
+    },
+    {
+     "name": "menu_open_session",
+     "en": "Open Session",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "فتح جلسة",
+      "bn": "সেশন খুলুন",
+      "de": "Sitzung öffnen",
+      "es": "Abrir sesión",
+      "fr": "Ouvrir une session",
+      "hi": "सत्र खोलें",
+      "ja": "セッションを開く",
+      "ko": "세션 열기",
+      "pt": "Abrir sessão",
+      "ru": "Открыть сессию",
+      "zh": "打开会话"
+     }
+    },
+    {
+     "name": "menu_pane",
+     "en": "_Pane",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "اللوحة (_P)",
+      "bn": "পেন (_P)",
+      "de": "_Bereich",
+      "es": "_Panel",
+      "fr": "_Volet",
+      "hi": "पैन (_P)",
+      "ja": "ペイン(_P)",
+      "ko": "창(_P)",
+      "pt": "_Painel",
+      "ru": "_Панель",
+      "zh": "窗格(_P)"
+     }
+    },
+    {
+     "name": "menu_session",
+     "en": "_Session",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "الجلسة (_S)",
+      "bn": "সেশন (_S)",
+      "de": "_Sitzung",
+      "es": "_Sesión",
+      "fr": "_Session",
+      "hi": "सत्र (_S)",
+      "ja": "セッション(_S)",
+      "ko": "세션(_S)",
+      "pt": "_Sessão",
+      "ru": "_Сессия",
+      "zh": "会话(_S)"
+     }
+    },
+    {
+     "name": "menu_session_exited_suffix",
+     "en": "{label} (exited)",
+     "comment": "Menus",
+     "args": [
+      "{label}"
+     ],
+     "t": {
+      "ar": "{label} (منتهية)",
+      "bn": "{label} (সমাপ্ত)",
+      "de": "{label} (beendet)",
+      "es": "{label} (finalizada)",
+      "fr": "{label} (terminée)",
+      "hi": "{label} (समाप्त)",
+      "ja": "{label} (終了済み)",
+      "ko": "{label} (종료됨)",
+      "pt": "{label} (encerrada)",
+      "ru": "{label} (завершена)",
+      "zh": "{label} (已退出)"
+     }
+    },
+    {
+     "name": "menu_sessions_browse_all",
+     "en": "Browse All Sessions…",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "تصفح جميع الجلسات…",
+      "bn": "সব সেশন দেখুন…",
+      "de": "Alle Sitzungen durchsuchen…",
+      "es": "Explorar todas las sesiones…",
+      "fr": "Parcourir toutes les sessions…",
+      "hi": "सभी सत्र ब्राउज़ करें…",
+      "ja": "すべてのセッションを表示…",
+      "ko": "모든 세션 찾아보기…",
+      "pt": "Explorar todas as sessões…",
+      "ru": "Просмотреть все сессии…",
+      "zh": "浏览所有会话…"
+     }
+    },
+    {
+     "name": "menu_sessions_empty",
+     "en": "No sessions found",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "لم يتم العثور على جلسات",
+      "bn": "কোনো সেশন পাওয়া যায়নি",
+      "de": "Keine Sitzungen gefunden",
+      "es": "No se encontraron sesiones",
+      "fr": "Aucune session trouvée",
+      "hi": "कोई सत्र नहीं मिला",
+      "ja": "セッションが見つかりません",
+      "ko": "세션을 찾을 수 없음",
+      "pt": "Nenhuma sessão encontrada",
+      "ru": "Сессии не найдены",
+      "zh": "未找到会话"
+     }
+    },
+    {
+     "name": "menu_tab_copy_session_name",
+     "en": "Copy Session Name",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "نسخ اسم الجلسة",
+      "bn": "সেশনের নাম কপি করুন",
+      "de": "Sitzungsnamen kopieren",
+      "es": "Copiar nombre de sesión",
+      "fr": "Copier le nom de la session",
+      "hi": "सत्र नाम कॉपी करें",
+      "ja": "セッション名をコピー",
+      "ko": "세션 이름 복사",
+      "pt": "Copiar nome da sessão",
+      "ru": "Копировать имя сессии",
+      "zh": "复制会话名称"
+     }
+    },
+    {
+     "name": "menu_tab_end_session",
+     "en": "End Session…",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "إنهاء الجلسة…",
+      "bn": "সেশন শেষ করুন…",
+      "de": "Sitzung beenden…",
+      "es": "Finalizar sesión…",
+      "fr": "Terminer la session…",
+      "hi": "सत्र समाप्त करें…",
+      "ja": "セッションを終了…",
+      "ko": "세션 종료…",
+      "pt": "Encerrar sessão…",
+      "ru": "Завершить сессию…",
+      "zh": "结束会话…"
+     }
+    },
+    {
+     "name": "menu_tab_handoff_session",
+     "en": "Hand Off Session to Haven",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "تسليم الجلسة إلى Haven",
+      "bn": "Haven-এ সেশন হস্তান্তর করুন",
+      "de": "Sitzung an Haven übergeben",
+      "es": "Transferir sesión a Haven",
+      "fr": "Transférer la session vers Haven",
+      "hi": "सत्र Haven को सौंपें",
+      "ja": "セッションを Haven へ渡す",
+      "ko": "Haven으로 세션 전달",
+      "pt": "Transferir sessão para o Haven",
+      "ru": "Передать сессию в Haven",
+      "zh": "将会话移交至 Haven"
+     }
+    },
+    {
+     "name": "menu_tab_move_to_new_window",
+     "en": "Move to New Window",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "نقل إلى نافذة جديدة",
+      "bn": "নতুন উইন্ডোতে সরান",
+      "de": "In neues Fenster verschieben",
+      "es": "Mover a ventana nueva",
+      "fr": "Déplacer vers une nouvelle fenêtre",
+      "hi": "नई विंडो में ले जाएँ",
+      "ja": "新しいウィンドウへ移動",
+      "ko": "새 창으로 이동",
+      "pt": "Mover para nova janela",
+      "ru": "Переместить в новое окно",
+      "zh": "移动到新窗口"
+     }
+    },
+    {
+     "name": "menu_tab_rename_session",
+     "en": "Rename Session…",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "إعادة تسمية الجلسة…",
+      "bn": "সেশনের নাম পরিবর্তন করুন…",
+      "de": "Sitzung umbenennen…",
+      "es": "Renombrar sesión…",
+      "fr": "Renommer la session…",
+      "hi": "सत्र का नाम बदलें…",
+      "ja": "セッション名を変更…",
+      "ko": "세션 이름 바꾸기…",
+      "pt": "Renomear sessão…",
+      "ru": "Переименовать сессию…",
+      "zh": "重命名会话…"
+     }
+    },
+    {
+     "name": "menu_view",
+     "en": "_View",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "عرض (_V)",
+      "bn": "দেখুন (_V)",
+      "de": "_Ansicht",
+      "es": "_Ver",
+      "fr": "_Affichage",
+      "hi": "दृश्य (_V)",
+      "ja": "表示(_V)",
+      "ko": "보기(_V)",
+      "pt": "_Exibir",
+      "ru": "_Вид",
+      "zh": "视图(_V)"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Actions & Command Palette",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "action_agent_audit_summary",
+     "en": "Inspect live agent calls, standing session grants, and redacted audit history",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "فحص استدعاءات الوكيل المباشرة وأذونات الجلسة وسجل التدقيق المنقح",
+      "bn": "লাইভ এজেন্ট কল, সেশন অনুমতি ও সংরক্ষিত অডিট ইতিহাস দেখুন",
+      "de": "Laufende Agentenaufrufe, Sitzungsfreigaben und bereinigten Audit-Verlauf prüfen",
+      "es": "Inspeccionar llamadas de agentes, permisos de sesión e historial de auditoría redactado",
+      "fr": "Examiner les appels d'agents, les autorisations de session et l'historique d'audit anonymisé",
+      "hi": "लाइव एजेंट कॉल, सत्र अनुमतियाँ और संपादित ऑडिट इतिहास की जाँच करें",
+      "ja": "ライブエージェント呼び出し・セッション許可・マスク済み監査履歴を確認",
+      "ko": "실시간 에이전트 호출, 세션 권한, 마스킹된 감사 기록 확인",
+      "pt": "Inspecionar chamadas de agentes, permissões de sessão e histórico de auditoria",
+      "ru": "Просмотр вызовов агента, выданных прав сессии и отредактированного журнала аудита",
+      "zh": "查看实时代理调用、常驻会话授权和脱敏审计历史"
+     }
+    },
+    {
+     "name": "action_agent_audit_title",
+     "en": "Agent Activity & Audit Log",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "نشاط الوكيل وسجل التدقيق",
+      "bn": "এজেন্ট কার্যকলাপ ও অডিট লগ",
+      "de": "Agentenaktivität & Audit-Protokoll",
+      "es": "Actividad de agentes y auditoría",
+      "fr": "Activité de l'agent et journal d'audit",
+      "hi": "एजेंट गतिविधि और ऑडिट लॉग",
+      "ja": "エージェント活動と監査ログ",
+      "ko": "에이전트 활동 및 감사 로그",
+      "pt": "Atividade do agente e log de auditoria",
+      "ru": "Активность агента и журнал аудита",
+      "zh": "代理活动与审计日志"
+     }
+    },
+    {
+     "name": "action_clear_peer_alerts_summary",
+     "en": "Mark unread Haven device and notification alerts as read",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "وضع علامة مقروء على تنبيهات جهاز Haven والإشعارات غير المقروءة",
+      "bn": "অপঠিত Haven ডিভাইস ও নোটিফিকেশন অ্যালার্ট পঠিত হিসেবে চিহ্নিত করুন",
+      "de": "Ungelesene Haven-Geräte- und Benachrichtigungshinweise als gelesen markieren",
+      "es": "Marcar alertas no leídas del dispositivo Haven y notificaciones como leídas",
+      "fr": "Marquer les alertes non lues de l'appareil Haven et les notifications comme lues",
+      "hi": "अपठित Haven डिवाइस और सूचना अलर्ट को पढ़ा हुआ चिह्नित करें",
+      "ja": "未読の Haven デバイスおよび通知アラートを既読にする",
+      "ko": "읽지 않은 Haven 기기 및 알림 경고를 읽음으로 표시",
+      "pt": "Marcar alertas não lidos do dispositivo Haven e notificações como lidos",
+      "ru": "Отметить непрочитанные оповещения устройства Haven и уведомления как прочитанные",
+      "zh": "将未读的 Haven 设备和通知提醒标记为已读"
+     }
+    },
+    {
+     "name": "action_clear_peer_alerts_title",
+     "en": "Clear Haven Alerts",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "مسح تنبيهات Haven",
+      "bn": "Haven সতর্কতা মুছুন",
+      "de": "Haven-Hinweise löschen",
+      "es": "Limpiar alertas de Haven",
+      "fr": "Effacer les alertes Haven",
+      "hi": "Haven अलर्ट साफ़ करें",
+      "ja": "Haven 通知をクリア",
+      "ko": "Haven 알림 지우기",
+      "pt": "Limpar alertas do Haven",
+      "ru": "Очистить оповещения Haven",
+      "zh": "清除 Haven 提醒"
+     }
+    },
+    {
+     "name": "action_close_pane_summary",
+     "en": "Close focused split pane or tab; attached multiplexer sessions keep running, plain shells exit",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إغلاق اللوحة أو التبويب النشط؛ تبقى جلسات المجمع قيد التشغيل وتخرج الصدفات العادية",
+      "bn": "সক্রিয় পেন বা ট্যাব বন্ধ করুন; মাল্টিপ্লেক্সার সেশন চলতে থাকবে, সাধারণ শেল বন্ধ হবে",
+      "de": "Aktiven Bereich oder Tab schließen; Multiplexer-Sitzungen laufen weiter, einfache Shells enden",
+      "es": "Cerrar el panel o pestaña actual; las sesiones de multiplexor siguen activas, las shells simples salen",
+      "fr": "Fermer le volet ou l'onglet actif ; les sessions multiplexeur continuent, les shells simples quittent",
+      "hi": "सक्रिय पैन या टैब बंद करें; मल्टीप्लेक्सर सत्र चलते रहेंगे, साधारण शेल बंद हो जाएँगे",
+      "ja": "選択中のペインやタブを閉じます（マルチプレクサセッションは継続、通常シェルは終了）",
+      "ko": "현재 패널 또는 탭을 닫습니다(멀티플렉서 세션은 유지, 일반 셸은 종료)",
+      "pt": "Fechar painel ou aba ativa; sessões de multiplexador continuam rodando, shells simples encerram",
+      "ru": "Закрыть активную панель или вкладку; сессии мультиплексора продолжат работу, обычные оболочки закроются",
+      "zh": "关闭当前分屏窗格或标签页；附加的复用器会话继续运行，普通 Shell 退出"
+     }
+    },
+    {
+     "name": "action_close_pane_title",
+     "en": "Close Pane",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إغلاق اللوحة",
+      "bn": "পেন বন্ধ করুন",
+      "de": "Bereich schließen",
+      "es": "Cerrar panel",
+      "fr": "Fermer le volet",
+      "hi": "पैन बंद करें",
+      "ja": "ペインを閉じる",
+      "ko": "패널 닫기",
+      "pt": "Fechar painel",
+      "ru": "Закрыть панель",
+      "zh": "关闭窗格"
+     }
+    },
+    {
+     "name": "action_close_tab_summary",
+     "en": "Close the active tab; attached multiplexer sessions keep running, plain shells exit",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إغلاق التبويب النشط؛ تبقى جلسات المجمع قيد التشغيل وتخرج الصدفات العادية",
+      "bn": "সক্রিয় ট্যাব বন্ধ করুন; মাল্টিপ্লেক্সার সেশন চলতে থাকবে, সাধারণ শেল বন্ধ হবে",
+      "de": "Aktiven Tab schließen; Multiplexer-Sitzungen laufen weiter, einfache Shells enden",
+      "es": "Cerrar la pestaña activa; las sesiones de multiplexor siguen activas, las shells simples salen",
+      "fr": "Fermer l'onglet actif ; les sessions multiplexeur continuent, les shells simples quittent",
+      "hi": "सक्रिय टैब बंद करें; मल्टीप्लेक्सर सत्र चलते रहेंगे, साधारण शेल बंद हो जाएँगे",
+      "ja": "アクティブタブを閉じます（マルチプレクサセッションは継続、通常シェルは終了）",
+      "ko": "현재 탭을 닫습니다(멀티플렉서 세션은 유지, 일반 셸은 종료)",
+      "pt": "Fechar aba ativa; sessões de multiplexador continuam, shells simples encerram",
+      "ru": "Закрыть активную вкладку; сессии мультиплексора продолжат работу, обычные оболочки закроются",
+      "zh": "关闭当前标签页；附加的复用器会话继续运行，普通 Shell 退出"
+     }
+    },
+    {
+     "name": "action_close_tab_title",
+     "en": "Close Tab",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إغلاق علامة التبويب",
+      "bn": "ট্যাব বন্ধ করুন",
+      "de": "Tab schließen",
+      "es": "Cerrar pestaña",
+      "fr": "Fermer l'onglet",
+      "hi": "टैब बंद करें",
+      "ja": "タブを閉じる",
+      "ko": "탭 닫기",
+      "pt": "Fechar aba",
+      "ru": "Закрыть вкладку",
+      "zh": "关闭标签页"
+     }
+    },
+    {
+     "name": "action_close_window_summary",
+     "en": "Close the active window; attached multiplexer sessions keep running, plain shells exit",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إغلاق النافذة النشطة؛ تبقى جلسات المجمع قيد التشغيل وتخرج الصدفات العادية",
+      "bn": "সক্রিয় উইন্ডো বন্ধ করুন; মাল্টিপ্লেক্সার সেশন চলতে থাকবে, সাধারণ শেল বন্ধ হবে",
+      "de": "Aktives Fenster schließen; Multiplexer-Sitzungen laufen weiter, einfache Shells enden",
+      "es": "Cerrar la ventana activa; las sesiones de multiplexor siguen activas, las shells simples salen",
+      "fr": "Fermer la fenêtre active ; les sessions multiplexeur continuent, les shells simples quittent",
+      "hi": "सक्रिय विंडो बंद करें; मल्टीप्लेक्सर सत्र चलते रहेंगे, साधारण शेल बंद हो जाएँगे",
+      "ja": "アクティブウィンドウを閉じます（マルチプレクサセッションは継続、通常シェルは終了）",
+      "ko": "현재 창을 닫습니다(멀티플렉서 세션은 유지, 일반 셸은 종료)",
+      "pt": "Fechar janela ativa; sessões de multiplexador continuam, shells simples encerram",
+      "ru": "Закрыть активное окно; сессии мультиплексора продолжат работу, обычные оболочки закроются",
+      "zh": "关闭当前窗口；附加的复用器会话继续运行，普通 Shell 退出"
+     }
+    },
+    {
+     "name": "action_close_window_title",
+     "en": "Close Window",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إغلاق النافذة",
+      "bn": "উইন্ডো বন্ধ করুন",
+      "de": "Fenster schließen",
+      "es": "Cerrar ventana",
+      "fr": "Fermer la fenêtre",
+      "hi": "विंडो बंद करें",
+      "ja": "ウィンドウを閉じる",
+      "ko": "창 닫기",
+      "pt": "Fechar janela",
+      "ru": "Закрыть окно",
+      "zh": "关闭窗口"
+     }
+    },
+    {
+     "name": "action_command_palette_summary",
+     "en": "Search and run any terminal action",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "البحث عن أي إجراء طرفي وتشغيله",
+      "bn": "যেকোনো টার্মিনাল অ্যাকশন খুঁজুন ও চালান",
+      "de": "Jede Terminalaktion suchen und ausführen",
+      "es": "Buscar y ejecutar cualquier acción del terminal",
+      "fr": "Rechercher et exécuter n'importe quelle action",
+      "hi": "किसी भी टर्मिनल क्रिया को खोजें और चलाएँ",
+      "ja": "すべてのターミナルアクションを検索して実行",
+      "ko": "모든 터미널 동작 검색 및 실행",
+      "pt": "Pesquisar e executar qualquer ação do terminal",
+      "ru": "Найти и выполнить любое действие терминала",
+      "zh": "搜索并运行任意终端操作"
+     }
+    },
+    {
+     "name": "action_command_palette_title",
+     "en": "Command Palette",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "لوحة الأوامر",
+      "bn": "কমান্ড প্যালেট",
+      "de": "Befehlspalette",
+      "es": "Paleta de comandos",
+      "fr": "Palette de commandes",
+      "hi": "कमांड पैलेट",
+      "ja": "コマンドパレット",
+      "ko": "명령 팔레트",
+      "pt": "Paleta de comandos",
+      "ru": "Палитра команд",
+      "zh": "命令面板"
+     }
+    },
+    {
+     "name": "action_copy_summary",
+     "en": "Copy active terminal selection to clipboard",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "نسخ التحديد النشط إلى الحافظة",
+      "bn": "টার্মিনালের নির্বাচিত টেক্সট ক্লিপবোর্ডে কপি করুন",
+      "de": "Aktive Terminalauswahl in die Zwischenablage kopieren",
+      "es": "Copiar la selección activa al portapapeles",
+      "fr": "Copier la sélection active dans le presse-papiers",
+      "hi": "सक्रिय टर्मिनल चयन को क्लिपबोर्ड पर कॉपी करें",
+      "ja": "選択したテキストをクリップボードへコピー",
+      "ko": "선택한 터미널 텍스트를 클립보드에 복사",
+      "pt": "Copiar a seleção ativa para a área de transferência",
+      "ru": "Копировать выделенный текст в буфер обмена",
+      "zh": "将当前终端选区复制到剪贴板"
+     }
+    },
+    {
+     "name": "action_copy_title",
+     "en": "Copy Selection",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "نسخ التحديد",
+      "bn": "নির্বাচিত অংশ কপি করুন",
+      "de": "Auswahl kopieren",
+      "es": "Copiar selección",
+      "fr": "Copier la sélection",
+      "hi": "चयन कॉपी करें",
+      "ja": "選択範囲をコピー",
+      "ko": "선택 영역 복사",
+      "pt": "Copiar seleção",
+      "ru": "Копировать выделение",
+      "zh": "复制所选内容"
+     }
+    },
+    {
+     "name": "action_detach_split_summary",
+     "en": "Pop active split pane into its own top-level window without restarting its shell",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "فصل اللوحة النشطة في نافذة مستقلة دون إعادة تشغيل الصدفة",
+      "bn": "শেল রিস্টার্ট না করে সক্রিয় পেনকে আলাদা উইন্ডোতে নিন",
+      "de": "Aktiven Bereich ohne Neustart der Shell in ein eigenes Fenster auslagern",
+      "es": "Sacar el panel activo a su propia ventana sin reiniciar la shell",
+      "fr": "Détacher le volet actif dans sa propre fenêtre sans redémarrer le shell",
+      "hi": "शेल को पुनः आरंभ किए बिना सक्रिय पैन को नई विंडो में खोलें",
+      "ja": "シェルを再起動せずにアクティブペインを独立ウィンドウへ分離",
+      "ko": "셸을 재시작하지 않고 현재 패널을 새 창으로 분리",
+      "pt": "Mover painel ativo para uma nova janela sem reiniciar o shell",
+      "ru": "Вынести активную панель в отдельное окно без перезапуска оболочки",
+      "zh": "不重启 Shell 将当前窗格拆出为独立窗口"
+     }
+    },
+    {
+     "name": "action_detach_split_title",
+     "en": "Move Pane to New Window",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "نقل اللوحة إلى نافذة جديدة",
+      "bn": "পেন নতুন উইন্ডোতে সরান",
+      "de": "Bereich in neues Fenster verschieben",
+      "es": "Mover panel a ventana nueva",
+      "fr": "Déplacer le volet dans une nouvelle fenêtre",
+      "hi": "पैन को नई विंडो में ले जाएँ",
+      "ja": "ペインを新しいウィンドウへ移動",
+      "ko": "패널을 새 창으로 이동",
+      "pt": "Mover painel para nova janela",
+      "ru": "Вынести панель в новое окно",
+      "zh": "将窗格移至新窗口"
+     }
+    },
+    {
+     "name": "action_focus_next_pane_summary",
+     "en": "Move keyboard focus to next pane in current tab",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "نقل تركيز لوحة المفاتيح إلى اللوحة التالية في التبويب الحالي",
+      "bn": "বর্তমান ট্যাবের পরবর্তী পেনে কীবোর্ড ফোকাস সরান",
+      "de": "Tastaturfokus auf den nächsten Bereich im Tab bewegen",
+      "es": "Mover el foco del teclado al siguiente panel de la pestaña",
+      "fr": "Déplacer le focus clavier vers le volet suivant",
+      "hi": "वर्तमान टैब में अगले पैन पर कीबोर्ड फ़ोकस ले जाएँ",
+      "ja": "現在のタブ内の次のペインへフォーカス移動",
+      "ko": "현재 탭의 다음 패널로 키보드 포커스 이동",
+      "pt": "Mover o foco do teclado para o próximo painel",
+      "ru": "Перевести фокус на следующую панель во вкладке",
+      "zh": "将键盘焦点移至当前标签页的下一个窗格"
+     }
+    },
+    {
+     "name": "action_focus_next_pane_title",
+     "en": "Focus Next Pane",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "التركيز على اللوحة التالية",
+      "bn": "পরবর্তী পেনে ফোকাস করুন",
+      "de": "Nächsten Bereich fokussieren",
+      "es": "Enfocar panel siguiente",
+      "fr": "Activer le volet suivant",
+      "hi": "अगले पैन पर फ़ोकस करें",
+      "ja": "次のペインへフォーカス",
+      "ko": "다음 패널로 포커스",
+      "pt": "Focar próximo painel",
+      "ru": "Перейти к следующей панели",
+      "zh": "聚焦下一个窗格"
+     }
+    },
+    {
+     "name": "action_focus_prev_pane_summary",
+     "en": "Move keyboard focus to previous pane in current tab",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "نقل تركيز لوحة المفاتيح إلى اللوحة السابقة في التبويب الحالي",
+      "bn": "বর্তমান ট্যাবের পূর্ববর্তী পেনে কীবোর্ড ফোকাস সরান",
+      "de": "Tastaturfokus auf den vorherigen Bereich im Tab bewegen",
+      "es": "Mover el foco del teclado al panel anterior de la pestaña",
+      "fr": "Déplacer le focus clavier vers le volet précédent",
+      "hi": "वर्तमान टैब में पिछले पैन पर कीबोर्ड फ़ोकस ले जाएँ",
+      "ja": "現在のタブ内の前のペインへフォーカス移動",
+      "ko": "현재 탭의 이전 패널로 키보드 포커스 이동",
+      "pt": "Mover o foco do teclado para o painel anterior",
+      "ru": "Перевести фокус на предыдущую панель во вкладке",
+      "zh": "将键盘焦点移至当前标签页的上一个窗格"
+     }
+    },
+    {
+     "name": "action_focus_prev_pane_title",
+     "en": "Focus Previous Pane",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "التركيز على اللوحة السابقة",
+      "bn": "পূর্ববর্তী পেনে ফোকাস করুন",
+      "de": "Vorherigen Bereich fokussieren",
+      "es": "Enfocar panel anterior",
+      "fr": "Activer le volet précédent",
+      "hi": "पिछले पैन पर फ़ोकस करें",
+      "ja": "前のペインへフォーカス",
+      "ko": "이전 패널로 포커스",
+      "pt": "Focar painel anterior",
+      "ru": "Перейти к предыдущей панели",
+      "zh": "聚焦上一个窗格"
+     }
+    },
+    {
+     "name": "action_handoff_to_peer_summary",
+     "en": "Focus or attach the active multiplexer session on the paired Haven device",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "التركيز على جلسة المضاعف النشطة أو إرفاقها على جهاز Haven المقترن",
+      "bn": "পেয়ার করা Haven ডিভাইসে সক্রিয় মাল্টিপ্লেক্সার সেশন ফোকাস বা অ্যাটাচ করুন",
+      "de": "Aktive Multiplexer-Sitzung auf dem gekoppelten Haven-Gerät fokussieren oder anhängen",
+      "es": "Enfocar o adjuntar la sesión activa del multiplexor en el dispositivo Haven emparejado",
+      "fr": "Activer ou attacher la session du multiplexeur sur l'appareil Haven associé",
+      "hi": "पेयर किए गए Haven डिवाइस पर सक्रिय मल्टीप्लेक्सर सत्र पर फ़ोकस करें या जोड़ें",
+      "ja": "ペアリング済み Haven デバイス上のアクティブなマルチプレクサセッションを開く",
+      "ko": "페어링된 Haven 기기에서 활성 멀티플렉서 세션에 포커스 또는 연결",
+      "pt": "Focar ou anexar a sessão ativa do multiplexador no dispositivo Haven pareado",
+      "ru": "Открыть или подключить активную сессию мультиплексора на связанном устройстве Haven",
+      "zh": "在已配对的 Haven 设备上聚焦或附加活动复用器会话"
+     }
+    },
+    {
+     "name": "action_handoff_to_peer_title",
+     "en": "Hand Off Pane to Haven",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تسليم اللوحة إلى Haven",
+      "bn": "পেন Haven-এ হস্তান্তর করুন",
+      "de": "Bereich an Haven übergeben",
+      "es": "Transferir panel a Haven",
+      "fr": "Transférer le volet vers Haven",
+      "hi": "पैन को Haven को सौंपें",
+      "ja": "ペインを Haven へ渡す",
+      "ko": "패널을 Haven으로 전달",
+      "pt": "Transferir painel para o Haven",
+      "ru": "Передать панель в Haven",
+      "zh": "将窗格移交至 Haven"
+     }
+    },
+    {
+     "name": "action_insert_peer_totp_summary",
+     "en": "Request a live OATH-TOTP code from the paired Haven device and write it directly into the focused pane",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "طلب رمز OATH-TOTP مباشر من جهاز Haven المقترن وكتابته في الجزء النشط",
+      "bn": "পেয়ার করা Haven ডিভাইস থেকে লাইভ OATH-TOTP কোড অনুরোধ করে সক্রিয় প্যানে লিখুন",
+      "de": "Aktuellen OATH-TOTP-Code vom gekoppelten Haven-Gerät anfordern und direkt einfügen",
+      "es": "Solicitar un código OATH-TOTP en vivo del dispositivo Haven emparejado y escribirlo en el panel activo",
+      "fr": "Demander un code OATH-TOTP à l'appareil Haven associé et l'écrire dans le volet actif",
+      "hi": "पेयर किए गए Haven डिवाइस से लाइव OATH-TOTP कोड माँगें और सक्रिय पैन में लिखें",
+      "ja": "ペアリング済み Haven デバイスから OATH-TOTP コードを取得し、フォーカス中のペインに入力",
+      "ko": "페어링된 Haven 기기에서 실시간 OATH-TOTP 코드를 요청해 포커스된 창에 입력",
+      "pt": "Solicitar um código OATH-TOTP ao vivo do dispositivo Haven pareado e inseri-lo no painel ativo",
+      "ru": "Запросить текущий код OATH-TOTP со связанного устройства Haven и ввести в активную панель",
+      "zh": "向已配对的 Haven 设备请求实时 OATH-TOTP 验证码并写入当前窗格"
+     }
+    },
+    {
+     "name": "action_insert_peer_totp_title",
+     "en": "Insert Haven TOTP Code",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إدراج رمز TOTP من Haven",
+      "bn": "Haven TOTP কোড বসান",
+      "de": "Haven-TOTP-Code einfügen",
+      "es": "Insertar código TOTP de Haven",
+      "fr": "Insérer un code TOTP Haven",
+      "hi": "Haven TOTP कोड डालें",
+      "ja": "Haven TOTP コードを入力",
+      "ko": "Haven TOTP 코드 입력",
+      "pt": "Inserir código TOTP do Haven",
+      "ru": "Вставить TOTP-код Haven",
+      "zh": "输入 Haven TOTP 验证码"
+     }
+    },
+    {
+     "name": "action_jump_next_prompt_summary",
+     "en": "Scroll to next OSC 133 shell prompt marker",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "التمرير إلى علامة موجه الصدفة OSC 133 التالية",
+      "bn": "পরবর্তী OSC 133 শেল প্রম্পট মার্কারে স্ক্রল করুন",
+      "de": "Zur nächsten OSC-133-Promptmarkierung scrollen",
+      "es": "Desplazarse a la siguiente marca de prompt OSC 133",
+      "fr": "Défiler vers le marqueur d'invite OSC 133 suivant",
+      "hi": "अगले OSC 133 शेल प्रॉम्प्ट मार्कर तक स्क्रॉल करें",
+      "ja": "次の OSC 133 シェルプロンプトへスクロール",
+      "ko": "다음 OSC 133 셸 프롬프트 마커로 스크롤",
+      "pt": "Rolar para o próximo marcador de prompt OSC 133",
+      "ru": "Прокрутить к следующей метке приглашения OSC 133",
+      "zh": "滚动到下一个 OSC 133 Shell 提示符标记"
+     }
+    },
+    {
+     "name": "action_jump_next_prompt_title",
+     "en": "Jump to Next Prompt (OSC 133)",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "الانتقال إلى الموجه التالي (OSC 133)",
+      "bn": "পরবর্তী প্রম্পটে যান (OSC 133)",
+      "de": "Zur nächsten Eingabeaufforderung springen (OSC 133)",
+      "es": "Ir al prompt siguiente (OSC 133)",
+      "fr": "Aller à l'invite suivante (OSC 133)",
+      "hi": "अगले प्रॉम्प्ट पर जाएँ (OSC 133)",
+      "ja": "次のプロンプトへ移動 (OSC 133)",
+      "ko": "다음 프롬프트로 이동 (OSC 133)",
+      "pt": "Ir para o próximo prompt (OSC 133)",
+      "ru": "К следующему приглашению (OSC 133)",
+      "zh": "跳转到下一个提示符 (OSC 133)"
+     }
+    },
+    {
+     "name": "action_jump_prev_prompt_summary",
+     "en": "Scroll to previous OSC 133 shell prompt marker",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "التمرير إلى علامة موجه الصدفة OSC 133 السابقة",
+      "bn": "পূর্ববর্তী OSC 133 শেল প্রম্পট মার্কারে স্ক্রল করুন",
+      "de": "Zur vorherigen OSC-133-Promptmarkierung scrollen",
+      "es": "Desplazarse a la marca de prompt OSC 133 anterior",
+      "fr": "Défiler vers le marqueur d'invite OSC 133 précédent",
+      "hi": "पिछले OSC 133 शेल प्रॉम्प्ट मार्कर तक स्क्रॉल करें",
+      "ja": "前の OSC 133 シェルプロンプトへスクロール",
+      "ko": "이전 OSC 133 셸 프롬프트 마커로 스크롤",
+      "pt": "Rolar para o marcador de prompt OSC 133 anterior",
+      "ru": "Прокрутить к предыдущей метке приглашения OSC 133",
+      "zh": "滚动到上一个 OSC 133 Shell 提示符标记"
+     }
+    },
+    {
+     "name": "action_jump_prev_prompt_title",
+     "en": "Jump to Previous Prompt (OSC 133)",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "الانتقال إلى الموجه السابق (OSC 133)",
+      "bn": "পূর্ববর্তী প্রম্পটে যান (OSC 133)",
+      "de": "Zur vorherigen Eingabeaufforderung springen (OSC 133)",
+      "es": "Ir al prompt anterior (OSC 133)",
+      "fr": "Aller à l'invite précédente (OSC 133)",
+      "hi": "पिछले प्रॉम्प्ट पर जाएँ (OSC 133)",
+      "ja": "前のプロンプトへ移動 (OSC 133)",
+      "ko": "이전 프롬프트로 이동 (OSC 133)",
+      "pt": "Ir para o prompt anterior (OSC 133)",
+      "ru": "К предыдущему приглашению (OSC 133)",
+      "zh": "跳转到上一个提示符 (OSC 133)"
+     }
+    },
+    {
+     "name": "action_keybind_cheatsheet_summary",
+     "en": "Display live keyboard shortcuts generated from the action table",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "عرض اختصارات لوحة المفاتيح المولدة مباشرة من جدول الإجراءات",
+      "bn": "অ্যাকশন টেবিল থেকে তৈরি লাইভ কীবোর্ড শর্টকাট দেখুন",
+      "de": "Aktuelle Tastenkürzel aus der Aktionstabelle anzeigen",
+      "es": "Mostrar los atajos de teclado generados desde la tabla de acciones",
+      "fr": "Afficher les raccourcis clavier générés depuis la table des actions",
+      "hi": "क्रिया तालिका से बने लाइव कीबोर्ड शॉर्टकट दिखाएँ",
+      "ja": "アクション表から生成されたキーボードショートカット一覧を表示",
+      "ko": "동작 테이블에서 생성된 실시간 키보드 단축키 표시",
+      "pt": "Exibir atalhos de teclado gerados da tabela de ações",
+      "ru": "Показать актуальные горячие клавиши из таблицы действий",
+      "zh": "显示由操作表实时生成的键盘快捷键列表"
+     }
+    },
+    {
+     "name": "action_keybind_cheatsheet_title",
+     "en": "Keybind Cheatsheet",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "مرجع اختصارات المفاتيح",
+      "bn": "কীবাইন্ড চিটশিট",
+      "de": "Tastenkürzel-Übersicht",
+      "es": "Guía de atajos",
+      "fr": "Aide-mémoire des raccourcis",
+      "hi": "कीबाइंड चीटशीट",
+      "ja": "キーバインド一覧",
+      "ko": "단축키 치트시트",
+      "pt": "Guia de atalhos",
+      "ru": "Шпаргалка горячих клавиш",
+      "zh": "快捷键速查表"
+     }
+    },
+    {
+     "name": "action_new_session_summary",
+     "en": "Create a new tmux or zellij session, or a plain shell, with a name you choose",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إنشاء جلسة tmux أو zellij جديدة أو صدفة عادية بالاسم الذي تختاره",
+      "bn": "পছন্দমতো নামে নতুন tmux, zellij সেশন বা সাধারণ শেল তৈরি করুন",
+      "de": "Neue tmux- oder zellij-Sitzung oder einfache Shell mit eigenem Namen erstellen",
+      "es": "Crear una nueva sesión tmux o zellij, o una shell simple, con el nombre elegido",
+      "fr": "Créer une session tmux ou zellij, ou un shell simple, avec un nom au choix",
+      "hi": "अपनी पसंद के नाम से नया tmux, zellij सत्र या साधारण शेल बनाएँ",
+      "ja": "任意の名前で新しい tmux / zellij セッションまたは通常シェルを作成",
+      "ko": "원하는 이름으로 새 tmux/zellij 세션 또는 일반 셸 생성",
+      "pt": "Criar uma nova sessão tmux, zellij ou shell simples com nome à escolha",
+      "ru": "Создать новую сессию tmux или zellij либо обычную оболочку с выбранным именем",
+      "zh": "以自定义名称创建新的 tmux/zellij 会话或普通 Shell"
+     }
+    },
+    {
+     "name": "action_new_session_title",
+     "en": "New Session…",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "جلسة جديدة…",
+      "bn": "নতুন সেশন…",
+      "de": "Neue Sitzung…",
+      "es": "Nueva sesión…",
+      "fr": "Nouvelle session…",
+      "hi": "नया सत्र…",
+      "ja": "新しいセッション…",
+      "ko": "새 세션…",
+      "pt": "Nova sessão…",
+      "ru": "Новая сессия…",
+      "zh": "新建会话…"
+     }
+    },
+    {
+     "name": "action_new_tab_summary",
+     "en": "Open a tab inheriting active working directory",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "فتح علامة تبويب ترث مجلد العمل النشط",
+      "bn": "বর্তমান ডিরেক্টরি সহ নতুন ট্যাব খুলুন",
+      "de": "Tab im aktuellen Arbeitsverzeichnis öffnen",
+      "es": "Abrir una pestaña en el directorio activo",
+      "fr": "Ouvrir un onglet dans le dossier actif",
+      "hi": "सक्रिय कार्य निर्देशिका के साथ नया टैब खोलें",
+      "ja": "現在の作業ディレクトリを引き継いでタブを開く",
+      "ko": "현재 작업 디렉터리로 새 탭 열기",
+      "pt": "Abrir aba no diretório de trabalho atual",
+      "ru": "Открыть вкладку в текущем рабочем каталоге",
+      "zh": "继承当前工作目录打开新标签页"
+     }
+    },
+    {
+     "name": "action_new_tab_title",
+     "en": "New Session Tab",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "علامة تبويب جلسة جديدة",
+      "bn": "নতুন সেশন ট্যাব",
+      "de": "Neuer Sitzungs-Tab",
+      "es": "Nueva pestaña de sesión",
+      "fr": "Nouvel onglet de session",
+      "hi": "नया सत्र टैब",
+      "ja": "新しいセッションタブ",
+      "ko": "새 세션 탭",
+      "pt": "Nova aba de sessão",
+      "ru": "Новая вкладка сессии",
+      "zh": "新建会话标签页"
+     }
+    },
+    {
+     "name": "action_new_window_summary",
+     "en": "Open a top-level terminal window",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "فتح نافذة طرفية جديدة",
+      "bn": "নতুন টার্মিনাল উইন্ডো খুলুন",
+      "de": "Ein neues Terminalfenster öffnen",
+      "es": "Abrir una ventana de terminal nueva",
+      "fr": "Ouvrir une nouvelle fenêtre de terminal",
+      "hi": "नई टर्मिनल विंडो खोलें",
+      "ja": "新しいターミナルウィンドウを開く",
+      "ko": "새 터미널 창 열기",
+      "pt": "Abrir uma nova janela de terminal",
+      "ru": "Открыть новое окно терминала",
+      "zh": "打开新的顶级终端窗口"
+     }
+    },
+    {
+     "name": "action_new_window_title",
+     "en": "New Window",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "نافذة جديدة",
+      "bn": "নতুন উইন্ডো",
+      "de": "Neues Fenster",
+      "es": "Nueva ventana",
+      "fr": "Nouvelle fenêtre",
+      "hi": "नई विंडो",
+      "ja": "新しいウィンドウ",
+      "ko": "새 창",
+      "pt": "Nova janela",
+      "ru": "Новое окно",
+      "zh": "新建窗口"
+     }
+    },
+    {
+     "name": "action_open_session_grid_summary",
+     "en": "Open a tiled multi-pane window attached to local multiplexer sessions",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "فتح نافذة متعددة الألواح متصلة بجلسات المجمع المحلية",
+      "bn": "স্থানীয় মাল্টিপ্লেক্সার সেশনগুলো নিয়ে একটি টাইল করা মাল্টি-পেন উইন্ডো খুলুন",
+      "de": "Ein gekacheltes Mehrbereichs-Fenster mit lokalen Multiplexer-Sitzungen öffnen",
+      "es": "Abrir una ventana en mosaico conectada a sesiones locales del multiplexor",
+      "fr": "Ouvrir une fenêtre en mosaïque attachée aux sessions multiplexeur locales",
+      "hi": "स्थानीय मल्टीप्लेक्सर सत्रों से जुड़ी टाइल्ड मल्टी-पैन विंडो खोलें",
+      "ja": "ローカルのマルチプレクサセッションを並べたマルチペインウィンドウを開く",
+      "ko": "로컬 멀티플렉서 세션에 연결된 타일형 다중 패널 창 열기",
+      "pt": "Abrir janela em grade conectada às sessões locais do multiplexador",
+      "ru": "Открыть мозаичное окно, подключённое к локальным сессиям мультиплексора",
+      "zh": "打开连接到本地复用器会话的平铺多窗格窗口"
+     }
+    },
+    {
+     "name": "action_open_session_grid_title",
+     "en": "Open Session Grid Window",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "فتح نافذة شبكة الجلسات",
+      "bn": "সেশন গ্রিড উইন্ডো খুলুন",
+      "de": "Sitzungsraster-Fenster öffnen",
+      "es": "Abrir ventana de cuadrícula de sesiones",
+      "fr": "Ouvrir la grille des sessions",
+      "hi": "सत्र ग्रिड विंडो खोलें",
+      "ja": "セッショングリッドウィンドウを開く",
+      "ko": "세션 그리드 창 열기",
+      "pt": "Abrir janela em grade de sessões",
+      "ru": "Открыть сетку сессий",
+      "zh": "打开会话网格窗口"
+     }
+    },
+    {
+     "name": "action_pair_haven_summary",
+     "en": "Pair a Haven device over an SSH forward or encrypted tunnel",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إقران جهاز Haven عبر إعادة توجيه SSH أو نفق مشفر",
+      "bn": "SSH ফরওয়ার্ড বা এনক্রিপ্ট করা টানেলের মাধ্যমে Haven ডিভাইস পেয়ার করুন",
+      "de": "Haven-Gerät über SSH-Weiterleitung oder verschlüsselten Tunnel koppeln",
+      "es": "Emparejar un dispositivo Haven mediante reenvío SSH o túnel cifrado",
+      "fr": "Associer un appareil Haven via transfert SSH ou tunnel chiffré",
+      "hi": "SSH फ़ॉरवर्ड या एन्क्रिप्टेड टनल के ज़रिए Haven डिवाइस पेयर करें",
+      "ja": "SSH 転送または暗号化トンネル経由で Haven デバイスをペアリング",
+      "ko": "SSH 포워딩 또는 암호화된 터널을 통해 Haven 기기 페어링",
+      "pt": "Parear um dispositivo Haven via encaminhamento SSH ou túnel criptografado",
+      "ru": "Связать устройство Haven через переадресацию SSH или шифрованный туннель",
+      "zh": "通过 SSH 转发或加密隧道配对 Haven 设备"
+     }
+    },
+    {
+     "name": "action_pair_haven_title",
+     "en": "Pair Haven Device…",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إقران جهاز Haven…",
+      "bn": "Haven ডিভাইস পেয়ার করুন…",
+      "de": "Haven-Gerät koppeln…",
+      "es": "Emparejar dispositivo Haven…",
+      "fr": "Associer un appareil Haven…",
+      "hi": "Haven डिवाइस पेयर करें…",
+      "ja": "Haven デバイスをペアリング…",
+      "ko": "Haven 기기 페어링…",
+      "pt": "Parear dispositivo Haven…",
+      "ru": "Связать устройство Haven…",
+      "zh": "配对 Haven 设备…"
+     }
+    },
+    {
+     "name": "action_paste_summary",
+     "en": "Paste clipboard into active pane with bracketed-paste awareness",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "لصق الحافظة في اللوحة النشطة مع دعم اللصق المؤطر",
+      "bn": "ব্র্যাকেটেড-পেস্ট সমর্থনসহ সক্রিয় পেনে পেস্ট করুন",
+      "de": "Zwischenablage mit Bracketed-Paste in den aktiven Bereich einfügen",
+      "es": "Pegar el portapapeles en el panel activo respetando bracketed-paste",
+      "fr": "Coller le presse-papiers dans le volet actif avec prise en charge du collage encadré",
+      "hi": "ब्रैकेटेड-पेस्ट समर्थन के साथ सक्रिय पैन में क्लिपबोर्ड पेस्ट करें",
+      "ja": "ブラケットペースト対応でアクティブペインに貼り付け",
+      "ko": "브래킷 붙여넣기를 지원하여 현재 패널에 붙여넣기",
+      "pt": "Colar no painel ativo com suporte a bracketed-paste",
+      "ru": "Вставить из буфера в активную панель с поддержкой bracketed-paste",
+      "zh": "使用括号粘贴模式将剪贴板内容粘贴到当前窗格"
+     }
+    },
+    {
+     "name": "action_paste_title",
+     "en": "Paste Clipboard",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "لصق الحافظة",
+      "bn": "ক্লিপবোর্ড পেস্ট করুন",
+      "de": "Zwischenablage einfügen",
+      "es": "Pegar portapapeles",
+      "fr": "Coller le presse-papiers",
+      "hi": "क्लिपबोर्ड पेस्ट करें",
+      "ja": "クリップボードから貼り付け",
+      "ko": "클립보드 붙여넣기",
+      "pt": "Colar área de transferência",
+      "ru": "Вставить из буфера обмена",
+      "zh": "粘贴剪贴板"
+     }
+    },
+    {
+     "name": "action_present_to_peer_summary",
+     "en": "Send media, web/HTML/SVG/PDF, or clipboard text to the paired Haven device",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إرسال وسائط أو ويب/HTML/SVG/PDF أو نص الحافظة إلى جهاز Haven المقترن",
+      "bn": "পেয়ার করা Haven ডিভাইসে মিডিয়া, ওয়েব/HTML/SVG/PDF বা ক্লিপবোর্ড টেক্সট পাঠান",
+      "de": "Medien, Web/HTML/SVG/PDF oder Zwischenablage an das gekoppelte Haven-Gerät senden",
+      "es": "Enviar medios, web/HTML/SVG/PDF o texto del portapapeles al dispositivo Haven emparejado",
+      "fr": "Envoyer média, web/HTML/SVG/PDF ou presse-papiers vers l'appareil Haven associé",
+      "hi": "पेयर किए गए Haven डिवाइस पर मीडिया, वेब/HTML/SVG/PDF या क्लिपबोर्ड टेक्स्ट भेजें",
+      "ja": "メディア・Web/HTML/SVG/PDF・クリップボードをペアリング済み Haven デバイスへ送信",
+      "ko": "페어링된 Haven 기기로 미디어, 웹/HTML/SVG/PDF 또는 클립보드 텍스트 전송",
+      "pt": "Enviar mídia, web/HTML/SVG/PDF ou texto da área de transferência ao dispositivo Haven pareado",
+      "ru": "Отправить медиа, веб/HTML/SVG/PDF или текст буфера на связанное устройство Haven",
+      "zh": "将媒体、网页/HTML/SVG/PDF 或剪贴板文本发送到已配对的 Haven 设备"
+     }
+    },
+    {
+     "name": "action_present_to_peer_title",
+     "en": "Present to Haven…",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "عرض على Haven…",
+      "bn": "Haven-এ পাঠান…",
+      "de": "An Haven senden…",
+      "es": "Presentar en Haven…",
+      "fr": "Envoyer vers Haven…",
+      "hi": "Haven पर भेजें…",
+      "ja": "Haven に送信…",
+      "ko": "Haven으로 보내기…",
+      "pt": "Enviar para o Haven…",
+      "ru": "Отправить в Haven…",
+      "zh": "推送到 Haven…"
+     }
+    },
+    {
+     "name": "action_quick_terminal_summary",
+     "en": "Toggle a scratch shell in its own window; dismissing it leaves the shell running",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تبديل صدفة سريعة في نافذتها الخاصة؛ إخفاؤها يبقي الصدفة قيد التشغيل",
+      "bn": "নিজস্ব উইন্ডোতে স্ক্র্যাচ শেল টগল করুন; লুকালে শেল চলতে থাকবে",
+      "de": "Temporäre Shell im eigenen Fenster umschalten; beim Ausblenden läuft die Shell weiter",
+      "es": "Alternar una shell rápida en su propia ventana; al ocultarla sigue ejecutándose",
+      "fr": "Afficher ou masquer un shell rapide dans sa fenêtre ; il continue de tourner une fois masqué",
+      "hi": "अलग विंडो में स्क्रैच शेल टॉगल करें; छिपाने पर शेल चलता रहता है",
+      "ja": "独立ウィンドウのスクラッチシェルを切替（閉じてもシェルは継続）",
+      "ko": "전용 창의 임시 셸 전환(숨겨도 셸은 계속 실행됨)",
+      "pt": "Alternar um shell rápido em janela própria; ocultá-lo mantém o shell ativo",
+      "ru": "Показать/скрыть быструю оболочку в отдельном окне; скрытие не завершает процесс",
+      "zh": "切换独立窗口的临时 Shell；隐藏后 Shell 仍在后台运行"
+     }
+    },
+    {
+     "name": "action_quick_terminal_title",
+     "en": "Quick Terminal (summon or dismiss)",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "الطرفية السريعة (إظهار أو إخفاء)",
+      "bn": "দ্রুত টার্মিনাল (খুলুন বা লুকান)",
+      "de": "Schnellterminal (ein-/ausblenden)",
+      "es": "Terminal rápido (mostrar u ocultar)",
+      "fr": "Terminal rapide (afficher ou masquer)",
+      "hi": "क्विक टर्मिनल (दिखाएँ या छिपाएँ)",
+      "ja": "クイックターミナル（呼出/収納）",
+      "ko": "빠른 터미널(호출 또는 숨기기)",
+      "pt": "Terminal rápido (exibir ou ocultar)",
+      "ru": "Быстрый терминал (показать/скрыть)",
+      "zh": "快速终端（呼出或隐藏）"
+     }
+    },
+    {
+     "name": "action_save_session_summary",
+     "en": "Write the current windows, tabs, splits, and attached sessions to the state file now",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "حفظ النوافذ والتبويبات والتقسيمات والجلسات الحالية في ملف الحالة الآن",
+      "bn": "বর্তমান উইন্ডো, ট্যাব, স্প্লিট ও যুক্ত সেশনগুলো স্টেট ফাইলে সংরক্ষণ করুন",
+      "de": "Aktuelle Fenster, Tabs, Aufteilungen und verbundene Sitzungen jetzt speichern",
+      "es": "Guardar ahora las ventanas, pestañas, divisiones y sesiones conectadas",
+      "fr": "Enregistrer les fenêtres, onglets, volets et sessions attachées maintenant",
+      "hi": "वर्तमान विंडो, टैब, स्प्लिट और जुड़े सत्रों को अभी स्टेट फ़ाइल में लिखें",
+      "ja": "現在のウィンドウ・タブ・分割・接続済みセッションを状態ファイルへ保存",
+      "ko": "현재 창, 탭, 분할 및 연결된 세션을 상태 파일에 즉시 저장",
+      "pt": "Gravar janelas, abas, divisões e sessões atuais no arquivo de estado agora",
+      "ru": "Сохранить текущие окна, вкладки, разбиения и сессии в файл состояния",
+      "zh": "立即将当前窗口、标签页、分屏和已附加会话写入状态文件"
+     }
+    },
+    {
+     "name": "action_save_session_title",
+     "en": "Save Session Layout",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "حفظ تخطيط الجلسة",
+      "bn": "সেশন লেআউট সংরক্ষণ করুন",
+      "de": "Sitzungslayout speichern",
+      "es": "Guardar diseño de sesión",
+      "fr": "Enregistrer la disposition",
+      "hi": "सत्र लेआउट सहेजें",
+      "ja": "セッションレイアウトを保存",
+      "ko": "세션 레이아웃 저장",
+      "pt": "Salvar layout da sessão",
+      "ru": "Сохранить макет сессии",
+      "zh": "保存会话布局"
+     }
+    },
+    {
+     "name": "action_search_summary",
+     "en": "Search the active pane's visible lines and scrollback",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "البحث في الأسطر المرئية وسجل التمرير للوحة النشطة",
+      "bn": "সক্রিয় পেনের দৃশ্যমান লাইন ও স্ক্রলব্যাকে খুঁজুন",
+      "de": "Sichtbare Zeilen und Verlauf des aktiven Bereichs durchsuchen",
+      "es": "Buscar en las líneas visibles y el historial del panel activo",
+      "fr": "Rechercher dans les lignes visibles et l'historique du volet actif",
+      "hi": "सक्रिय पैन की दृश्य पंक्तियों और स्क्रॉलबैक में खोजें",
+      "ja": "アクティブペインの表示行とスクロールバックを検索",
+      "ko": "현재 패널의 표시 줄 및 스크롤백 검색",
+      "pt": "Pesquisar linhas visíveis e histórico do painel ativo",
+      "ru": "Искать по видимым строкам и истории активной панели",
+      "zh": "在当前窗格的可见行和回滚历史中搜索"
+     }
+    },
+    {
+     "name": "action_search_title",
+     "en": "Search Scrollback",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "البحث في السجل",
+      "bn": "স্ক্রলব্যাকে খুঁজুন",
+      "de": "Verlauf durchsuchen",
+      "es": "Buscar en el historial",
+      "fr": "Rechercher dans l'historique",
+      "hi": "स्क्रॉलबैक में खोजें",
+      "ja": "スクロールバックを検索",
+      "ko": "스크롤백 검색",
+      "pt": "Pesquisar no histórico",
+      "ru": "Поиск по истории",
+      "zh": "搜索回滚历史"
+     }
+    },
+    {
+     "name": "action_session_picker_summary",
+     "en": "List tmux and zellij sessions, local and over SSH, and open one in a new tab or window",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "عرض جلسات tmux و zellij المحلية وعبر SSH وفتح إحداها في تبويب أو نافذة جديدة",
+      "bn": "স্থানীয় ও SSH-এর tmux এবং zellij সেশন তালিকাভুক্ত করে নতুন ট্যাব বা উইন্ডোতে খুলুন",
+      "de": "Lokale und SSH-tmux-/zellij-Sitzungen auflisten und in einem neuen Tab oder Fenster öffnen",
+      "es": "Listar sesiones tmux y zellij locales o por SSH y abrir una en pestaña o ventana nueva",
+      "fr": "Lister les sessions tmux et zellij locales ou SSH et en ouvrir une dans un onglet ou une fenêtre",
+      "hi": "स्थानीय और SSH tmux/zellij सत्रों की सूची देखें और नए टैब या विंडो में खोलें",
+      "ja": "ローカルおよび SSH 上の tmux / zellij セッション一覧から新規タブ・ウィンドウで開く",
+      "ko": "로컬 및 SSH의 tmux/zellij 세션 목록을 보고 새 탭 또는 창에서 열기",
+      "pt": "Listar sessões tmux e zellij locais e via SSH e abrir em nova aba ou janela",
+      "ru": "Показать локальные и SSH-сессии tmux/zellij и открыть выбранную во вкладке или окне",
+      "zh": "列出本地与 SSH 上的 tmux 和 zellij 会话，并在新标签页或窗口中打开"
+     }
+    },
+    {
+     "name": "action_session_picker_title",
+     "en": "Open Session…",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "فتح جلسة…",
+      "bn": "সেশন খুলুন…",
+      "de": "Sitzung öffnen…",
+      "es": "Abrir sesión…",
+      "fr": "Ouvrir une session…",
+      "hi": "सत्र खोलें…",
+      "ja": "セッションを開く…",
+      "ko": "세션 열기…",
+      "pt": "Abrir sessão…",
+      "ru": "Открыть сессию…",
+      "zh": "打开会话…"
+     }
+    },
+    {
+     "name": "action_settings_summary",
+     "en": "Edit every configuration option and write it to config.toml; changes live-reload",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تحرير جميع خيارات الإعداد وكتابتها في config.toml مع إعادة تحميل فورية",
+      "bn": "সব কনফিগারেশন সম্পাদনা করে config.toml-এ সংরক্ষণ করুন; পরিবর্তন তাৎক্ষণিক কার্যকর হবে",
+      "de": "Alle Konfigurationsoptionen bearbeiten und in config.toml speichern; Änderungen werden live geladen",
+      "es": "Editar todas las opciones y guardarlas en config.toml con recarga en vivo",
+      "fr": "Modifier toutes les options et les écrire dans config.toml avec rechargement à chaud",
+      "hi": "सभी कॉन्फ़िगरेशन विकल्प संपादित कर config.toml में सहेजें; बदलाव तुरंत लागू होंगे",
+      "ja": "全設定を編集して config.toml に保存（即時リロード対応）",
+      "ko": "모든 설정을 편집하고 config.toml에 저장합니다(실시간 반영)",
+      "pt": "Editar todas as opções e gravar em config.toml com recarga automática",
+      "ru": "Редактировать все параметры и сохранить в config.toml с мгновенной перезагрузкой",
+      "zh": "编辑所有配置项并写入 config.toml；更改会实时重载"
+     }
+    },
+    {
+     "name": "action_settings_title",
+     "en": "Settings",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "الإعدادات",
+      "bn": "সেটিংস",
+      "de": "Einstellungen",
+      "es": "Configuración",
+      "fr": "Paramètres",
+      "hi": "सेटिंग्स",
+      "ja": "設定",
+      "ko": "설정",
+      "pt": "Configurações",
+      "ru": "Настройки",
+      "zh": "设置"
+     }
+    },
+    {
+     "name": "action_split_down_summary",
+     "en": "Split active pane vertically into top and bottom panes",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تقسيم اللوحة النشطة عمودياً إلى أعلى وأسفل",
+      "bn": "সক্রিয় পেনকে উপরে ও নিচে বিভক্ত করুন",
+      "de": "Aktiven Bereich vertikal in oben und unten teilen",
+      "es": "Dividir el panel activo en paneles superior e inferior",
+      "fr": "Scinder le volet actif en volets haut et bas",
+      "hi": "सक्रिय पैन को ऊपर और नीचे पैन में विभाजित करें",
+      "ja": "アクティブペインを上下に分割",
+      "ko": "현재 패널을 상하로 분할",
+      "pt": "Dividir o painel ativo em superior e inferior",
+      "ru": "Разделить активную панель на верхнюю и нижнюю",
+      "zh": "将当前窗格垂直拆分为上下窗格"
+     }
+    },
+    {
+     "name": "action_split_down_title",
+     "en": "Split Down",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تقسيم للأسفل",
+      "bn": "নিচে বিভক্ত করুন",
+      "de": "Unten teilen",
+      "es": "Dividir abajo",
+      "fr": "Scinder en bas",
+      "hi": "नीचे विभाजित करें",
+      "ja": "下に分割",
+      "ko": "아래로 분할",
+      "pt": "Dividir abaixo",
+      "ru": "Разделить по вертикали",
+      "zh": "向下分屏"
+     }
+    },
+    {
+     "name": "action_split_right_summary",
+     "en": "Split active pane horizontally into left and right panes",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تقسيم اللوحة النشطة أفقياً إلى يسار ويمين",
+      "bn": "সক্রিয় পেনকে বাম ও ডানে বিভক্ত করুন",
+      "de": "Aktiven Bereich horizontal in links und rechts teilen",
+      "es": "Dividir el panel activo en paneles izquierdo y derecho",
+      "fr": "Scinder le volet actif en volets gauche et droit",
+      "hi": "सक्रिय पैन को बाएँ और दाएँ पैन में विभाजित करें",
+      "ja": "アクティブペインを左右に分割",
+      "ko": "현재 패널을 좌우로 분할",
+      "pt": "Dividir o painel ativo em esquerda e direita",
+      "ru": "Разделить активную панель на левую и правую",
+      "zh": "将当前窗格水平拆分为左右窗格"
+     }
+    },
+    {
+     "name": "action_split_right_title",
+     "en": "Split Right",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تقسيم يميناً",
+      "bn": "ডানে বিভক্ত করুন",
+      "de": "Rechts teilen",
+      "es": "Dividir a la derecha",
+      "fr": "Scinder à droite",
+      "hi": "दाईं ओर विभाजित करें",
+      "ja": "右に分割",
+      "ko": "오른쪽으로 분할",
+      "pt": "Dividir à direita",
+      "ru": "Разделить по горизонтали",
+      "zh": "向右分屏"
+     }
+    },
+    {
+     "name": "action_toggle_menubar_summary",
+     "en": "Show or hide horizontal menu bar (Konsole convention)",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إظهار أو إخفاء شريط القوائم الأفقي",
+      "bn": "অনুভূমিক মেনু বার দেখান বা লুকান",
+      "de": "Horizontale Menüleiste ein- oder ausblenden",
+      "es": "Mostrar u ocultar la barra de menús horizontal",
+      "fr": "Afficher ou masquer la barre de menus horizontale",
+      "hi": "क्षैतिज मेनू बार दिखाएँ या छिपाएँ",
+      "ja": "水平メニューバーを表示または非表示にする",
+      "ko": "가로 메뉴 표시줄 표시 또는 숨기기",
+      "pt": "Mostrar ou ocultar a barra de menus horizontal",
+      "ru": "Показать или скрыть горизонтальную строку меню",
+      "zh": "显示或隐藏水平菜单栏（Konsole 习惯）"
+     }
+    },
+    {
+     "name": "action_toggle_menubar_title",
+     "en": "Toggle Menu Bar",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إظهار/إخفاء شريط القوائم",
+      "bn": "মেনু বার টগল করুন",
+      "de": "Menüleiste umschalten",
+      "es": "Mostrar/ocultar barra de menús",
+      "fr": "Afficher/masquer la barre de menus",
+      "hi": "मेनू बार टॉगल करें",
+      "ja": "メニューバーを切替",
+      "ko": "메뉴 표시줄 전환",
+      "pt": "Alternar barra de menus",
+      "ru": "Показать/скрыть строку меню",
+      "zh": "切换菜单栏"
+     }
+    },
+    {
+     "name": "action_toggle_tab_hostnames_summary",
+     "en": "Show or hide the hostname/shell subtitle row under session tab titles",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إظهار أو إخفاء سطر اسم المضيف/الصدفة أسفل عناوين تبويبات الجلسات",
+      "bn": "সেশন ট্যাব শিরোনামের নিচে হোস্টনাম/শেল সাবটাইটেল দেখান বা লুকান",
+      "de": "Hostname-/Shell-Unterzeile unter Sitzungstab-Titeln ein- oder ausblenden",
+      "es": "Mostrar u ocultar la línea de host/shell bajo los títulos de pestañas",
+      "fr": "Afficher ou masquer la ligne d'hôte/shell sous les titres d'onglets",
+      "hi": "सत्र टैब शीर्षकों के नीचे होस्टनाम/शेल उपशीर्षक दिखाएँ या छिपाएँ",
+      "ja": "セッションタブの下のホスト名・シェル補助行を表示/非表示",
+      "ko": "세션 탭 제목 아래의 호스트 이름/셸 보조 줄 표시 또는 숨기기",
+      "pt": "Mostrar ou ocultar subtítulo de host/shell nas abas de sessão",
+      "ru": "Показать или скрыть подпись хоста/оболочки под заголовками вкладок",
+      "zh": "显示或隐藏会话标签页标题下的主机名/Shell 副标题行"
+     }
+    },
+    {
+     "name": "action_toggle_tab_hostnames_title",
+     "en": "Toggle Tab Hostnames",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "إظهار/إخفاء أسماء المضيفين في التبويبات",
+      "bn": "ট্যাবে হোস্টনাম টগল করুন",
+      "de": "Tab-Hostnamen umschalten",
+      "es": "Mostrar/ocultar hosts en pestañas",
+      "fr": "Afficher/masquer les hôtes des onglets",
+      "hi": "टैब होस्टनाम टॉगल करें",
+      "ja": "タブのホスト名表示を切替",
+      "ko": "탭 호스트 이름 전환",
+      "pt": "Alternar nomes de host nas abas",
+      "ru": "Показать/скрыть имена хостов во вкладках",
+      "zh": "切换标签页主机名显示"
+     }
+    },
+    {
+     "name": "action_urgent_next_summary",
+     "en": "Jump across windows, tabs, and splits to the next pane needing attention",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "الانتقال عبر النوافذ والتبويبات إلى اللوحة التالية التي تحتاج انتباهاً",
+      "bn": "উইন্ডো ও ট্যাব পেরিয়ে মনোযোগ প্রয়োজন এমন পরবর্তী পেনে যান",
+      "de": "Über Fenster, Tabs und Bereiche hinweg zum nächsten wichtigen Bereich springen",
+      "es": "Saltar entre ventanas, pestañas y paneles al siguiente panel que requiere atención",
+      "fr": "Sauter entre fenêtres, onglets et volets vers le prochain volet demandant attention",
+      "hi": "विंडो, टैब और पैन में से ध्यान देने योग्य अगले पैन पर जाएँ",
+      "ja": "ウィンドウやタブを跨いで通知のある次のペインへジャンプ",
+      "ko": "창, 탭, 분할을 가로질러 확인이 필요한 다음 패널로 이동",
+      "pt": "Pular entre janelas, abas e painéis para o próximo que precisa de atenção",
+      "ru": "Перейти между окнами, вкладками и панелями к следующей панели, требующей внимания",
+      "zh": "跨窗口、标签页和分屏跳转到下一个需要关注的窗格"
+     }
+    },
+    {
+     "name": "action_urgent_next_title",
+     "en": "Jump to Next Urgent Pane",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "الانتقال إلى اللوحة العاجلة التالية",
+      "bn": "পরবর্তী জরুরি পেনে যান",
+      "de": "Zum nächsten dringenden Bereich springen",
+      "es": "Ir al siguiente panel urgente",
+      "fr": "Aller au prochain volet urgent",
+      "hi": "अगले आवश्यक पैन पर जाएँ",
+      "ja": "次の要確認ペインへ移動",
+      "ko": "다음 긴급 패널로 이동",
+      "pt": "Ir para próximo painel urgente",
+      "ru": "Перейти к следующей срочной панели",
+      "zh": "跳转到下一个紧急窗格"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Window Chrome Bars",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "bar_agent_badge",
+     "en": "Agent: {name}",
+     "comment": "Window Chrome Bars",
+     "args": [
+      "{name}"
+     ],
+     "t": {
+      "ar": "الوكيل: {name}",
+      "bn": "এজেন্ট: {name}",
+      "de": "Agent: {name}",
+      "es": "Agente: {name}",
+      "fr": "Agent : {name}",
+      "hi": "एजेंट: {name}",
+      "ja": "エージェント: {name}",
+      "ko": "에이전트: {name}",
+      "pt": "Agente: {name}",
+      "ru": "Агент: {name}",
+      "zh": "代理：{name}"
+     }
+    },
+    {
+     "name": "bar_consent_allow_once",
+     "en": "Allow Once",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "السماح مرة واحدة",
+      "bn": "একবার অনুমতি দিন",
+      "de": "Einmal erlauben",
+      "es": "Permitir una vez",
+      "fr": "Autoriser une fois",
+      "hi": "एक बार अनुमति दें",
+      "ja": "今回のみ許可",
+      "ko": "한 번 허용",
+      "pt": "Permitir uma vez",
+      "ru": "Разрешить один раз",
+      "zh": "仅允许一次"
+     }
+    },
+    {
+     "name": "bar_consent_allow_session",
+     "en": "Allow Session",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "السماح للجلسة",
+      "bn": "সেশনের জন্য অনুমতি দিন",
+      "de": "Für Sitzung erlauben",
+      "es": "Permitir sesión",
+      "fr": "Autoriser la session",
+      "hi": "सत्र के लिए अनुमति दें",
+      "ja": "セッション中許可",
+      "ko": "세션 동안 허용",
+      "pt": "Permitir sessão",
+      "ru": "Разрешить на сессию",
+      "zh": "本次会话允许"
+     }
+    },
+    {
+     "name": "bar_consent_prompt",
+     "en": "Agent '{client}' requests {tier} '{verb}' {detail}",
+     "comment": "Window Chrome Bars",
+     "args": [
+      "{client}",
+      "{detail}",
+      "{tier}",
+      "{verb}"
+     ],
+     "t": {
+      "ar": "يطلب الوكيل '{client}' إذن {tier} لـ '{verb}' {detail}",
+      "bn": "এজেন্ট '{client}' {tier} '{verb}' অনুরোধ করেছে {detail}",
+      "de": "Agent '{client}' fordert {tier} '{verb}' an {detail}",
+      "es": "El agente '{client}' solicita {tier} '{verb}' {detail}",
+      "fr": "L'agent « {client} » demande {tier} « {verb} » {detail}",
+      "hi": "एजेंट '{client}' {tier} '{verb}' का अनुरोध करता है {detail}",
+      "ja": "エージェント '{client}' が {tier} '{verb}' を要求: {detail}",
+      "ko": "에이전트 '{client}'이(가) {tier} '{verb}' 요청: {detail}",
+      "pt": "Agente '{client}' solicita {tier} '{verb}' {detail}",
+      "ru": "Агент «{client}» запрашивает {tier} «{verb}» {detail}",
+      "zh": "代理“{client}”请求 {tier}“{verb}” {detail}"
+     }
+    },
+    {
+     "name": "bar_consent_send_haven",
+     "en": "Send to Haven",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "إرسال إلى Haven",
+      "bn": "Haven-এ পাঠান",
+      "de": "An Haven senden",
+      "es": "Enviar a Haven",
+      "fr": "Envoyer vers Haven",
+      "hi": "Haven पर भेजें",
+      "ja": "Haven に送信",
+      "ko": "Haven으로 보내기",
+      "pt": "Enviar para Haven",
+      "ru": "Отправить в Haven",
+      "zh": "发送到 Haven"
+     }
+    },
+    {
+     "name": "bar_consent_sent_haven",
+     "en": "Sent to Haven…",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "تم الإرسال إلى Haven…",
+      "bn": "Haven-এ পাঠানো হয়েছে…",
+      "de": "An Haven gesendet…",
+      "es": "Enviado a Haven…",
+      "fr": "Envoyé vers Haven…",
+      "hi": "Haven पर भेजा गया…",
+      "ja": "Haven に送信済み…",
+      "ko": "Haven으로 전송됨…",
+      "pt": "Enviado para Haven…",
+      "ru": "Отправлено в Haven…",
+      "zh": "已发送到 Haven…"
+     }
+    },
+    {
+     "name": "bar_consent_tier_act",
+     "en": "Tier-2",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "المستوى 2",
+      "bn": "স্তর-২",
+      "de": "Stufe 2",
+      "es": "Nivel 2",
+      "fr": "Niveau 2",
+      "hi": "टियर-2",
+      "ja": "Tier-2",
+      "ko": "티어-2",
+      "pt": "Nível 2",
+      "ru": "Уровень 2",
+      "zh": "第 2 级"
+     }
+    },
+    {
+     "name": "bar_consent_tier_irreversible",
+     "en": "Tier-4 irreversible",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "المستوى 4 غير قابل للتراجع",
+      "bn": "স্তর-৪ অপরিবর্তনীয়",
+      "de": "Stufe-4 unumkehrbar",
+      "es": "Nivel 4 irreversible",
+      "fr": "Niveau 4 irréversible",
+      "hi": "टियर-4 अपरिवर्तनीय",
+      "ja": "Tier-4 不可逆",
+      "ko": "티어-4 되돌릴 수 없음",
+      "pt": "Nível 4 irreversível",
+      "ru": "Уровень 4 необратимо",
+      "zh": "第 4 级不可逆"
+     }
+    },
+    {
+     "name": "bar_consent_tier_policy",
+     "en": "PolicyChange",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "تغيير سياسة",
+      "bn": "নীতি পরিবর্তন",
+      "de": "Richtlinienänderung",
+      "es": "Cambio de política",
+      "fr": "Changement de politique",
+      "hi": "नीति परिवर्तन",
+      "ja": "ポリシー変更",
+      "ko": "정책 변경",
+      "pt": "Alteração de política",
+      "ru": "Изменение политики",
+      "zh": "策略变更"
+     }
+    },
+    {
+     "name": "bar_haven_auth_dismiss",
+     "en": "Dismiss",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "تجاهل",
+      "bn": "বাতিল করুন",
+      "de": "Schließen",
+      "es": "Descartar",
+      "fr": "Ignorer",
+      "hi": "बंद करें",
+      "ja": "閉じる",
+      "ko": "닫기",
+      "pt": "Dispensar",
+      "ru": "Скрыть",
+      "zh": "忽略"
+     }
+    },
+    {
+     "name": "bar_haven_auth_passphrase",
+     "en": "SSH key passphrase",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "عبارة مرور مفتاح SSH",
+      "bn": "SSH কী পাসফ্রেজ",
+      "de": "SSH-Schlüssel-Passphrase",
+      "es": "Frase de paso de clave SSH",
+      "fr": "Phrase secrète de clé SSH",
+      "hi": "SSH कुंजी पासफ़्रेज़",
+      "ja": "SSH 鍵のパスフレーズ",
+      "ko": "SSH 키 암호구문",
+      "pt": "Frase-senha da chave SSH",
+      "ru": "Парольная фраза SSH-ключа",
+      "zh": "SSH 密钥口令"
+     }
+    },
+    {
+     "name": "bar_haven_auth_password",
+     "en": "host password",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "كلمة مرور المضيف",
+      "bn": "হোস্ট পাসওয়ার্ড",
+      "de": "Host-Passwort",
+      "es": "contraseña del host",
+      "fr": "mot de passe de l'hôte",
+      "hi": "होस्ट पासवर्ड",
+      "ja": "ホストパスワード",
+      "ko": "호스트 비밀번호",
+      "pt": "senha do host",
+      "ru": "пароль хоста",
+      "zh": "主机密码"
+     }
+    },
+    {
+     "name": "bar_haven_auth_prompt",
+     "en": "Haven '{peer}' needs {kind} for '{profile}'",
+     "comment": "Window Chrome Bars",
+     "args": [
+      "{kind}",
+      "{peer}",
+      "{profile}"
+     ],
+     "t": {
+      "ar": "يحتاج Haven '{peer}' إلى {kind} من أجل '{profile}'",
+      "bn": "'{profile}'-এর জন্য Haven '{peer}'-এর {kind} প্রয়োজন",
+      "de": "Haven '{peer}' benötigt {kind} für '{profile}'",
+      "es": "Haven '{peer}' necesita {kind} para '{profile}'",
+      "fr": "Haven « {peer} » demande {kind} pour « {profile} »",
+      "hi": "Haven '{peer}' को '{profile}' के लिए {kind} चाहिए",
+      "ja": "Haven '{peer}' が '{profile}' の{kind}を要求しています",
+      "ko": "Haven '{peer}'에서 '{profile}'의 {kind}을(를) 요청함",
+      "pt": "Haven '{peer}' precisa de {kind} para '{profile}'",
+      "ru": "Haven «{peer}» запрашивает {kind} для «{profile}»",
+      "zh": "Haven“{peer}”需要“{profile}”的{kind}"
+     }
+    },
+    {
+     "name": "bar_haven_auth_remember",
+     "en": "Remember on Haven",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "تذكر على Haven",
+      "bn": "Haven-এ মনে রাখুন",
+      "de": "Auf Haven merken",
+      "es": "Recordar en Haven",
+      "fr": "Mémoriser sur Haven",
+      "hi": "Haven पर याद रखें",
+      "ja": "Haven に記憶する",
+      "ko": "Haven에 기억",
+      "pt": "Lembrar no Haven",
+      "ru": "Запомнить на Haven",
+      "zh": "在 Haven 上记住"
+     }
+    },
+    {
+     "name": "bar_haven_auth_unlock",
+     "en": "Unlock",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "فتح القفل",
+      "bn": "আনলক করুন",
+      "de": "Entsperren",
+      "es": "Desbloquear",
+      "fr": "Déverrouiller",
+      "hi": "अनलॉक करें",
+      "ja": "ロック解除",
+      "ko": "잠금 해제",
+      "pt": "Desbloquear",
+      "ru": "Разблокировать",
+      "zh": "解锁"
+     }
+    },
+    {
+     "name": "bar_notice_ack",
+     "en": "Acknowledge",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "تأكيد",
+      "bn": "স্বীকার করুন",
+      "de": "Bestätigen",
+      "es": "Aceptar",
+      "fr": "Acquitter",
+      "hi": "स्वीकार करें",
+      "ja": "確認",
+      "ko": "확인",
+      "pt": "Confirmar",
+      "ru": "Принять",
+      "zh": "已知晓"
+     }
+    },
+    {
+     "name": "bar_notice_label",
+     "en": "Pane {pane} notice: {message}",
+     "comment": "Window Chrome Bars",
+     "args": [
+      "{message}",
+      "{pane}"
+     ],
+     "t": {
+      "ar": "إشعار اللوحة {pane}: {message}",
+      "bn": "পেন {pane} বিজ্ঞপ্তি: {message}",
+      "de": "Hinweis Bereich {pane}: {message}",
+      "es": "Aviso panel {pane}: {message}",
+      "fr": "Avis volet {pane} : {message}",
+      "hi": "पैन {pane} सूचना: {message}",
+      "ja": "ペイン {pane} 通知: {message}",
+      "ko": "패널 {pane} 알림: {message}",
+      "pt": "Aviso painel {pane}: {message}",
+      "ru": "Уведомление панели {pane}: {message}",
+      "zh": "窗格 {pane} 通知：{message}"
+     }
+    },
+    {
+     "name": "bar_pair_mode_ask",
+     "en": "Prompt / Standing Policy",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "سؤال / سياسة دائمة",
+      "bn": "জিজ্ঞাসা / স্থায়ী নীতি",
+      "de": "Nachfragen / Dauerregel",
+      "es": "Preguntar / Política",
+      "fr": "Demander / Politique",
+      "hi": "पूछें / स्थायी नीति",
+      "ja": "毎回確認 / 常設ポリシー",
+      "ko": "확인 요청 / 상시 정책",
+      "pt": "Perguntar / Política",
+      "ru": "Спрашивать / Политика",
+      "zh": "每次询问 / 常驻策略"
+     }
+    },
+    {
+     "name": "bar_pair_mode_observe",
+     "en": "Observe Only",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "مراقبة فقط",
+      "bn": "শুধুমাত্র পর্যবেক্ষণ",
+      "de": "Nur beobachten",
+      "es": "Solo observación",
+      "fr": "Observation seule",
+      "hi": "केवल अवलोकन",
+      "ja": "閲覧のみ",
+      "ko": "관찰 전용",
+      "pt": "Somente leitura",
+      "ru": "Только наблюдение",
+      "zh": "仅观察"
+     }
+    },
+    {
+     "name": "bar_pair_mode_paired",
+     "en": "Session Trusted (Paired)",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "موثوق للجلسة (مقترن)",
+      "bn": "সেশন বিশ্বস্ত (যুক্ত)",
+      "de": "Sitzung vertraut (Gekoppelt)",
+      "es": "Sesión confiable (Emparejado)",
+      "fr": "Session de confiance (Appairé)",
+      "hi": "सत्र विश्वसनीय (पेयर्ड)",
+      "ja": "セッション信頼（ペア済み）",
+      "ko": "세션 신뢰(페어링됨)",
+      "pt": "Sessão confiável (Pareado)",
+      "ru": "Доверенная сессия (Сопряжён)",
+      "zh": "会话信任（已配对）"
+     }
+    },
+    {
+     "name": "bar_pair_prompt",
+     "en": "Pair inbound MCP client '{client}' from {addr}?",
+     "comment": "Window Chrome Bars",
+     "args": [
+      "{addr}",
+      "{client}"
+     ],
+     "t": {
+      "ar": "إقران عميل MCP الوارد '{client}' من {addr}؟",
+      "bn": "{addr} থেকে আগত MCP ক্লায়েন্ট '{client}' যুক্ত করবেন?",
+      "de": "Eingehenden MCP-Client '{client}' von {addr} koppeln?",
+      "es": "¿Emparejar el cliente MCP entrante '{client}' desde {addr}?",
+      "fr": "Appairer le client MCP entrant « {client} » depuis {addr} ?",
+      "hi": "{addr} से आने वाले MCP क्लाइंट '{client}' को पेयर करें?",
+      "ja": "{addr} からの MCP クライアント '{client}' をペアリングしますか？",
+      "ko": "{addr}에서 들어온 MCP 클라이언트 '{client}'을(를) 페어링할까요?",
+      "pt": "Parear cliente MCP de entrada '{client}' de {addr}?",
+      "ru": "Сопрячь входящего MCP-клиента «{client}» с {addr}?",
+      "zh": "是否配对来自 {addr} 的入站 MCP 客户端“{client}”？"
+     }
+    },
+    {
+     "name": "bar_search_close_tooltip",
+     "en": "Close search (Escape)",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "إغلاق البحث (Escape)",
+      "bn": "খোঁজা বন্ধ করুন (Escape)",
+      "de": "Suche schließen (Escape)",
+      "es": "Cerrar búsqueda (Escape)",
+      "fr": "Fermer la recherche (Escape)",
+      "hi": "खोज बंद करें (Escape)",
+      "ja": "検索を閉じる (Escape)",
+      "ko": "검색 닫기 (Escape)",
+      "pt": "Fechar pesquisa (Escape)",
+      "ru": "Закрыть поиск (Escape)",
+      "zh": "关闭搜索 (Escape)"
+     }
+    },
+    {
+     "name": "bar_search_next_tooltip",
+     "en": "Next match (Enter)",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "المطابقة التالية (Enter)",
+      "bn": "পরবর্তী মিল (Enter)",
+      "de": "Nächster Treffer (Enter)",
+      "es": "Siguiente coincidencia (Enter)",
+      "fr": "Occurrence suivante (Enter)",
+      "hi": "अगला मिलान (Enter)",
+      "ja": "次の候補 (Enter)",
+      "ko": "다음 일치 항목 (Enter)",
+      "pt": "Próxima ocorrência (Enter)",
+      "ru": "Следующее совпадение (Enter)",
+      "zh": "下一个匹配项 (Enter)"
+     }
+    },
+    {
+     "name": "bar_search_placeholder",
+     "en": "Search scrollback…",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "البحث في السجل…",
+      "bn": "স্ক্রলব্যাকে খুঁজুন…",
+      "de": "Verlauf durchsuchen…",
+      "es": "Buscar en el historial…",
+      "fr": "Rechercher dans l'historique…",
+      "hi": "स्क्रॉलबैक में खोजें…",
+      "ja": "スクロールバックを検索…",
+      "ko": "스크롤백 검색…",
+      "pt": "Pesquisar no histórico…",
+      "ru": "Поиск по истории…",
+      "zh": "搜索回滚历史…"
+     }
+    },
+    {
+     "name": "bar_search_prev_tooltip",
+     "en": "Previous match (Shift+Enter)",
+     "comment": "Window Chrome Bars",
+     "args": [],
+     "t": {
+      "ar": "المطابقة السابقة (Shift+Enter)",
+      "bn": "পূর্ববর্তী মিল (Shift+Enter)",
+      "de": "Vorheriger Treffer (Shift+Enter)",
+      "es": "Coincidencia anterior (Shift+Enter)",
+      "fr": "Occurence précédente (Shift+Enter)",
+      "hi": "पिछला मिलान (Shift+Enter)",
+      "ja": "前の候補 (Shift+Enter)",
+      "ko": "이전 일치 항목 (Shift+Enter)",
+      "pt": "Ocorrência anterior (Shift+Enter)",
+      "ru": "Предыдущее совпадение (Shift+Enter)",
+      "zh": "上一个匹配项 (Shift+Enter)"
+     }
+    },
+    {
+     "name": "bar_shared_offer_prompt",
+     "en": "Haven '{label}' is sharing session '{session}' ({url}) — pair?",
+     "comment": "Window Chrome Bars",
+     "args": [
+      "{label}",
+      "{session}",
+      "{url}"
+     ],
+     "t": {
+      "ar": "يشارك Haven '{label}' الجلسة '{session}' ({url}) — هل تريد الاقتران؟",
+      "bn": "Haven '{label}' '{session}' সেশন শেয়ার করছে ({url}) — যুক্ত করবেন?",
+      "de": "Haven '{label}' teilt Sitzung '{session}' ({url}) – koppeln?",
+      "es": "Haven '{label}' comparte la sesión '{session}' ({url}) — ¿emparejar?",
+      "fr": "Haven « {label} » partage la session « {session} » ({url}) — appairer ?",
+      "hi": "Haven '{label}' सत्र '{session}' ({url}) साझा कर रहा है — पेयर करें?",
+      "ja": "Haven '{label}' がセッション '{session}' ({url}) を共有中 — ペアリングしますか？",
+      "ko": "Haven '{label}'이(가) '{session}' 세션({url})을 공유 중 — 페어링할까요?",
+      "pt": "Haven '{label}' está compartilhando a sessão '{session}' ({url}) — parear?",
+      "ru": "Haven «{label}» подключён к сессии «{session}» ({url}) — сопрячь?",
+      "zh": "Haven“{label}”正在共享会话“{session}”({url}) — 是否配对？"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Session Dialogs",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "dialog_end_session_body",
+     "en": "On {location}. Everything running inside this session stops, including anything in other windows or on other devices.\n\nClosing the tab instead would leave it running.",
+     "comment": "Session Dialogs",
+     "args": [
+      "{location}"
+     ],
+     "t": {
+      "ar": "على {location}. سيتوقف كل ما يعمل داخل هذه الجلسة، بما في ذلك النوافذ أو الأجهزة الأخرى.\n\nإغلاق التبويب بدلاً من ذلك سيبقيها قيد التشغيل.",
+      "bn": "{location}-এ। এই সেশনের ভেতরে চলা সবকিছু বন্ধ হয়ে যাবে, অন্য উইন্ডো বা ডিভাইসসহ।\n\nশুধু ট্যাব বন্ধ করলে সেশনটি চলতে থাকবে।",
+      "de": "Auf {location}. Alles in dieser Sitzung wird beendet, auch in anderen Fenstern oder auf anderen Geräten.\n\nDas Schließen des Tabs lässt sie dagegen weiterlaufen.",
+      "es": "En {location}. Todo lo que corre dentro de esta sesión se detendrá, incluso en otras ventanas o dispositivos.\n\nCerrar la pestaña la dejaría ejecutándose.",
+      "fr": "Sur {location}. Tout ce qui tourne dans cette session s'arrêtera, y compris dans d'autres fenêtres ou appareils.\n\nFermer l'onglet la laisserait active.",
+      "hi": "{location} पर। इस सत्र के भीतर चल रहा सब कुछ रुक जाएगा, अन्य विंडो या डिवाइस सहित।\n\nकेवल टैब बंद करने से यह चलता रहेगा।",
+      "ja": "{location} 上のセッションです。他のウィンドウやデバイスを含め、このセッション内の全プロセスが終了します。\n\nタブを閉じるだけならセッションは継続します。",
+      "ko": "{location} 위치. 다른 창이나 기기를 포함해 이 세션 안에서 실행 중인 모든 프로세스가 종료됩니다.\n\n대신 탭을 닫으면 세션은 계속 실행됩니다.",
+      "pt": "Em {location}. Tudo que roda nesta sessão será encerrado, inclusive em outras janelas ou dispositivos.\n\nFechar apenas a aba a manteria em execução.",
+      "ru": "На {location}. Все процессы внутри этой сессии будут остановлены, включая другие окна и устройства.\n\nЗакрытие вкладки оставило бы сессию работать.",
+      "zh": "位于 {location}。此会话中运行的所有内容都将停止，包括其他窗口或其他设备上的视图。\n\n仅关闭标签页则会让会话继续在后台运行。"
+     }
+    },
+    {
+     "name": "dialog_end_session_confirm",
+     "en": "End Session",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "إنهاء الجلسة",
+      "bn": "সেশন শেষ করুন",
+      "de": "Sitzung beenden",
+      "es": "Finalizar sesión",
+      "fr": "Terminer la session",
+      "hi": "सत्र समाप्त करें",
+      "ja": "セッションを終了",
+      "ko": "세션 종료",
+      "pt": "Encerrar sessão",
+      "ru": "Завершить сессию",
+      "zh": "结束会话"
+     }
+    },
+    {
+     "name": "dialog_end_session_heading",
+     "en": "End {kind} session \"{name}\"?",
+     "comment": "Session Dialogs",
+     "args": [
+      "{kind}",
+      "{name}"
+     ],
+     "t": {
+      "ar": "إنهاء جلسة {kind} \"{name}\"؟",
+      "bn": "{kind} সেশন \"{name}\" শেষ করবেন?",
+      "de": "{kind}-Sitzung \"{name}\" beenden?",
+      "es": "¿Finalizar la sesión {kind} \"{name}\"?",
+      "fr": "Terminer la session {kind} « {name} » ?",
+      "hi": "{kind} सत्र \"{name}\" समाप्त करें?",
+      "ja": "{kind} セッション「{name}」を終了しますか？",
+      "ko": "{kind} 세션 \"{name}\"을(를) 종료할까요?",
+      "pt": "Encerrar sessão {kind} \"{name}\"?",
+      "ru": "Завершить сессию {kind} «{name}»?",
+      "zh": "结束 {kind} 会话“{name}”？"
+     }
+    },
+    {
+     "name": "dialog_end_session_keep",
+     "en": "Keep It Running",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "إبقاؤها قيد التشغيل",
+      "bn": "চালু রাখুন",
+      "de": "Weiterlaufen lassen",
+      "es": "Mantener activa",
+      "fr": "Laisser tourner",
+      "hi": "चालू रखें",
+      "ja": "実行を継続",
+      "ko": "계속 실행",
+      "pt": "Manter rodando",
+      "ru": "Оставить работать",
+      "zh": "保持运行"
+     }
+    },
+    {
+     "name": "dialog_end_session_title",
+     "en": "End Session",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "إنهاء الجلسة",
+      "bn": "সেশন শেষ করুন",
+      "de": "Sitzung beenden",
+      "es": "Finalizar sesión",
+      "fr": "Terminer la session",
+      "hi": "सत्र समाप्त करें",
+      "ja": "セッションを終了",
+      "ko": "세션 종료",
+      "pt": "Encerrar sessão",
+      "ru": "Завершить сессию",
+      "zh": "结束会话"
+     }
+    },
+    {
+     "name": "dialog_existing_session_body",
+     "en": "A {kind} session named \"{name}\" is already running on this machine. Open the existing session instead?",
+     "comment": "Session Dialogs",
+     "args": [
+      "{kind}",
+      "{name}"
+     ],
+     "t": {
+      "ar": "تعمل جلسة {kind} باسم \"{name}\" بالفعل على هذا الجهاز. هل تريد فتح الجلسة الموجودة بدلاً من ذلك؟",
+      "bn": "এই মেশিনে \"{name}\" নামে একটি {kind} সেশন ইতিমধ্যেই চলছে। বিদ্যমান সেশনটি খুলবেন?",
+      "de": "Eine {kind}-Sitzung namens \"{name}\" läuft bereits auf diesem Rechner. Stattdessen die vorhandene Sitzung öffnen?",
+      "es": "Ya hay una sesión {kind} llamada \"{name}\" en esta máquina. ¿Abrir la sesión existente?",
+      "fr": "Une session {kind} nommée « {name} » tourne déjà sur cette machine. Ouvrir la session existante ?",
+      "hi": "इस मशीन पर \"{name}\" नाम का {kind} सत्र पहले से चल रहा है। क्या मौजूदा सत्र खोलें?",
+      "ja": "このマシンには「{name}」という {kind} セッションが既に実行中です。既存のセッションを開きますか？",
+      "ko": "이 머신에 \"{name}\" 이름의 {kind} 세션이 이미 실행 중입니다. 기존 세션을 열까요?",
+      "pt": "Uma sessão {kind} chamada \"{name}\" já está rodando nesta máquina. Abrir a sessão existente?",
+      "ru": "Сессия {kind} с именем «{name}» уже запущена на этом компьютере. Открыть существующую?",
+      "zh": "本机已存在名为“{name}”的 {kind} 会话。是否改为打开现有会话？"
+     }
+    },
+    {
+     "name": "dialog_existing_session_heading",
+     "en": "{kind} session \"{name}\" already exists",
+     "comment": "Session Dialogs",
+     "args": [
+      "{kind}",
+      "{name}"
+     ],
+     "t": {
+      "ar": "جلسة {kind} \"{name}\" موجودة بالفعل",
+      "bn": "{kind} সেশন \"{name}\" ইতিমধ্যেই বিদ্যমান",
+      "de": "{kind}-Sitzung \"{name}\" existiert bereits",
+      "es": "La sesión {kind} \"{name}\" ya existe",
+      "fr": "La session {kind} « {name} » existe déjà",
+      "hi": "{kind} सत्र \"{name}\" पहले से मौजूद है",
+      "ja": "{kind} セッション「{name}」は既に存在します",
+      "ko": "{kind} 세션 \"{name}\"이(가) 이미 존재합니다",
+      "pt": "A sessão {kind} \"{name}\" já existe",
+      "ru": "Сессия {kind} «{name}» уже существует",
+      "zh": "{kind} 会话“{name}”已存在"
+     }
+    },
+    {
+     "name": "dialog_existing_session_open",
+     "en": "Open Existing Session",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "فتح الجلسة الموجودة",
+      "bn": "বিদ্যমান সেশন খুলুন",
+      "de": "Vorhandene Sitzung öffnen",
+      "es": "Abrir sesión existente",
+      "fr": "Ouvrir la session existante",
+      "hi": "मौजूदा सत्र खोलें",
+      "ja": "既存のセッションを開く",
+      "ko": "기존 세션 열기",
+      "pt": "Abrir sessão existente",
+      "ru": "Открыть существующую сессию",
+      "zh": "打开现有会话"
+     }
+    },
+    {
+     "name": "dialog_existing_session_title",
+     "en": "Session Already Exists",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "الجلسة موجودة بالفعل",
+      "bn": "সেশন ইতিমধ্যেই বিদ্যমান",
+      "de": "Sitzung existiert bereits",
+      "es": "La sesión ya existe",
+      "fr": "La session existe déjà",
+      "hi": "सत्र पहले से मौजूद है",
+      "ja": "セッションは既に存在します",
+      "ko": "세션이 이미 존재함",
+      "pt": "Sessão já existe",
+      "ru": "Сессия уже существует",
+      "zh": "会话已存在"
+     }
+    },
+    {
+     "name": "dialog_new_session_error",
+     "en": "failed to create session: {err}",
+     "comment": "Session Dialogs",
+     "args": [
+      "{err}"
+     ],
+     "t": {
+      "ar": "فشل إنشاء الجلسة: {err}",
+      "bn": "সেশন তৈরি ব্যর্থ: {err}",
+      "de": "Sitzung konnte nicht erstellt werden: {err}",
+      "es": "no se pudo crear la sesión: {err}",
+      "fr": "échec de création de la session : {err}",
+      "hi": "सत्र बनाने में विफल: {err}",
+      "ja": "セッションの作成に失敗しました: {err}",
+      "ko": "세션 생성 실패: {err}",
+      "pt": "falha ao criar sessão: {err}",
+      "ru": "не удалось создать сессию: {err}",
+      "zh": "创建会话失败：{err}"
+     }
+    },
+    {
+     "name": "dialog_new_session_in_window",
+     "en": "open in a new window",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "فتح في نافذة جديدة",
+      "bn": "নতুন উইন্ডোতে খুলুন",
+      "de": "in neuem Fenster öffnen",
+      "es": "abrir en ventana nueva",
+      "fr": "ouvrir dans une nouvelle fenêtre",
+      "hi": "नई विंडो में खोलें",
+      "ja": "新しいウィンドウで開く",
+      "ko": "새 창에서 열기",
+      "pt": "abrir em nova janela",
+      "ru": "открыть в новом окне",
+      "zh": "在新窗口中打开"
+     }
+    },
+    {
+     "name": "dialog_new_session_prompt",
+     "en": "Session name (ignored for none):",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "اسم الجلسة (يُتجاهل مع none):",
+      "bn": "সেশনের নাম (none-এর জন্য উপেক্ষিত):",
+      "de": "Sitzungsname (bei none ignoriert):",
+      "es": "Nombre de sesión (ignorado para none):",
+      "fr": "Nom de session (ignoré pour none) :",
+      "hi": "सत्र नाम (none के लिए अनदेखा):",
+      "ja": "セッション名（none の場合は無視）:",
+      "ko": "세션 이름(none에서는 무시됨):",
+      "pt": "Nome da sessão (ignorado para none):",
+      "ru": "Имя сессии (игнорируется для none):",
+      "zh": "会话名称（none 时忽略）："
+     }
+    },
+    {
+     "name": "dialog_new_session_title",
+     "en": "New Session",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "جلسة جديدة",
+      "bn": "নতুন সেশন",
+      "de": "Neue Sitzung",
+      "es": "Nueva sesión",
+      "fr": "Nouvelle session",
+      "hi": "नया सत्र",
+      "ja": "新しいセッション",
+      "ko": "새 세션",
+      "pt": "Nova sessão",
+      "ru": "Новая сессия",
+      "zh": "新建会话"
+     }
+    },
+    {
+     "name": "dialog_open_session_error",
+     "en": "failed to open session: {err}",
+     "comment": "Session Dialogs",
+     "args": [
+      "{err}"
+     ],
+     "t": {
+      "ar": "فشل فتح الجلسة: {err}",
+      "bn": "সেশন খুলতে ব্যর্থ: {err}",
+      "de": "Sitzung konnte nicht geöffnet werden: {err}",
+      "es": "no se pudo abrir la sesión: {err}",
+      "fr": "échec d'ouverture de la session : {err}",
+      "hi": "सत्र खोलने में विफल: {err}",
+      "ja": "セッションを開けませんでした: {err}",
+      "ko": "세션 열기 실패: {err}",
+      "pt": "falha ao abrir sessão: {err}",
+      "ru": "не удалось открыть сессию: {err}",
+      "zh": "打开会话失败：{err}"
+     }
+    },
+    {
+     "name": "dialog_rename_error",
+     "en": "failed to rename session: {err}",
+     "comment": "Session Dialogs",
+     "args": [
+      "{err}"
+     ],
+     "t": {
+      "ar": "فشل إعادة تسمية الجلسة: {err}",
+      "bn": "সেশনের নাম পরিবর্তন ব্যর্থ: {err}",
+      "de": "Sitzung konnte nicht umbenannt werden: {err}",
+      "es": "no se pudo renombrar la sesión: {err}",
+      "fr": "échec du renommage de la session : {err}",
+      "hi": "सत्र का नाम बदलने में विफल: {err}",
+      "ja": "セッション名の変更に失敗しました: {err}",
+      "ko": "세션 이름 변경 실패: {err}",
+      "pt": "falha ao renomear sessão: {err}",
+      "ru": "не удалось переименовать сессию: {err}",
+      "zh": "重命名会话失败：{err}"
+     }
+    },
+    {
+     "name": "dialog_rename_prompt",
+     "en": "New name for {kind} session:",
+     "comment": "Session Dialogs",
+     "args": [
+      "{kind}"
+     ],
+     "t": {
+      "ar": "اسم جديد لجلسة {kind}:",
+      "bn": "{kind} সেশনের নতুন নাম:",
+      "de": "Neuer Name für {kind}-Sitzung:",
+      "es": "Nuevo nombre para la sesión {kind}:",
+      "fr": "Nouveau nom pour la session {kind} :",
+      "hi": "{kind} सत्र का नया नाम:",
+      "ja": "{kind} セッションの新しい名前:",
+      "ko": "{kind} 세션의 새 이름:",
+      "pt": "Novo nome para a sessão {kind}:",
+      "ru": "Новое имя для сессии {kind}:",
+      "zh": "{kind} 会话的新名称："
+     }
+    },
+    {
+     "name": "dialog_rename_title",
+     "en": "Rename Session",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "إعادة تسمية الجلسة",
+      "bn": "সেশনের নাম পরিবর্তন",
+      "de": "Sitzung umbenennen",
+      "es": "Renombrar sesión",
+      "fr": "Renommer la session",
+      "hi": "सत्र का नाम बदलें",
+      "ja": "セッション名を変更",
+      "ko": "세션 이름 바꾸기",
+      "pt": "Renomear sessão",
+      "ru": "Переименовать сессию",
+      "zh": "重命名会话"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Settings",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "settings_color_accent",
+     "en": "Accent",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "اللون المميز",
+      "bn": "অ্যাকসেন্ট",
+      "de": "Akzent",
+      "es": "Acento",
+      "fr": "Accent",
+      "hi": "एक्सेंट",
+      "ja": "アクセント",
+      "ko": "강조색",
+      "pt": "Destaque",
+      "ru": "Акцент",
+      "zh": "强调色"
+     }
+    },
+    {
+     "name": "settings_color_ansi",
+     "en": "ANSI {index}",
+     "comment": "Settings",
+     "args": [
+      "{index}"
+     ],
+     "t": {
+      "ar": "ANSI {index}",
+      "bn": "ANSI {index}",
+      "de": "ANSI {index}",
+      "es": "ANSI {index}",
+      "fr": "ANSI {index}",
+      "hi": "ANSI {index}",
+      "ja": "ANSI {index}",
+      "ko": "ANSI {index}",
+      "pt": "ANSI {index}",
+      "ru": "ANSI {index}",
+      "zh": "ANSI {index}"
+     }
+    },
+    {
+     "name": "settings_color_background",
+     "en": "Background",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الخلفية",
+      "bn": "পটভূমি",
+      "de": "Hintergrund",
+      "es": "Fondo",
+      "fr": "Arrière-plan",
+      "hi": "पृष्ठभूमि",
+      "ja": "背景",
+      "ko": "배경",
+      "pt": "Fundo",
+      "ru": "Фон",
+      "zh": "背景"
+     }
+    },
+    {
+     "name": "settings_color_cursor",
+     "en": "Cursor",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "المؤشر",
+      "bn": "কার্সার",
+      "de": "Cursor",
+      "es": "Cursor",
+      "fr": "Curseur",
+      "hi": "कर्सर",
+      "ja": "カーソル",
+      "ko": "커서",
+      "pt": "Cursor",
+      "ru": "Курсор",
+      "zh": "光标"
+     }
+    },
+    {
+     "name": "settings_color_foreground",
+     "en": "Foreground",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "النص",
+      "bn": "অগ্রভাগ",
+      "de": "Vordergrund",
+      "es": "Texto",
+      "fr": "Premier plan",
+      "hi": "अग्रभाग",
+      "ja": "前景",
+      "ko": "전경",
+      "pt": "Primeiro plano",
+      "ru": "Текст",
+      "zh": "前景"
+     }
+    },
+    {
+     "name": "settings_color_selection",
+     "en": "Selection",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "التحديد",
+      "bn": "নির্বাচন",
+      "de": "Auswahl",
+      "es": "Selección",
+      "fr": "Sélection",
+      "hi": "चयन",
+      "ja": "選択範囲",
+      "ko": "선택 영역",
+      "pt": "Seleção",
+      "ru": "Выделение",
+      "zh": "选区"
+     }
+    },
+    {
+     "name": "settings_defaults_written",
+     "en": "Defaults written. Reopen to see them.",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "تمت كتابة الافتراضيات. أعد الفتح لرؤيتها.",
+      "bn": "ডিফল্ট সংরক্ষিত হয়েছে। দেখতে পুনরায় খুলুন।",
+      "de": "Standardwerte gespeichert. Zum Anzeigen neu öffnen.",
+      "es": "Valores predeterminados guardados. Vuelve a abrir para verlos.",
+      "fr": "Valeurs par défaut enregistrées. Rouvrez pour les voir.",
+      "hi": "डिफ़ॉल्ट सहेजे गए। देखने के लिए पुनः खोलें।",
+      "ja": "既定値を保存しました。開き直すと反映されます。",
+      "ko": "기본값이 저장되었습니다. 다시 열면 표시됩니다.",
+      "pt": "Padrões gravados. Reabra para visualizá-los.",
+      "ru": "Значения по умолчанию сохранены. Откройте окно заново.",
+      "zh": "已写入默认值，重新打开以查看。"
+     }
+    },
+    {
+     "name": "settings_font_family",
+     "en": "Family",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "العائلة",
+      "bn": "ফ্যামিলি",
+      "de": "Schriftfamilie",
+      "es": "Familia",
+      "fr": "Famille",
+      "hi": "परिवार",
+      "ja": "ファミリー",
+      "ko": "글꼴 이름",
+      "pt": "Família",
+      "ru": "Семейство",
+      "zh": "字体族"
+     }
+    },
+    {
+     "name": "settings_font_size",
+     "en": "Size",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الحجم",
+      "bn": "আকার",
+      "de": "Größe",
+      "es": "Tamaño",
+      "fr": "Taille",
+      "hi": "आकार",
+      "ja": "サイズ",
+      "ko": "크기",
+      "pt": "Tamanho",
+      "ru": "Размер",
+      "zh": "字号"
+     }
+    },
+    {
+     "name": "settings_geometry_cols",
+     "en": "Initial columns",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الأعمدة المبدئية",
+      "bn": "প্রাথমিক কলাম",
+      "de": "Anfangsspalten",
+      "es": "Columnas iniciales",
+      "fr": "Colonnes initiales",
+      "hi": "प्रारंभिक कॉलम",
+      "ja": "初期列数",
+      "ko": "초기 열 수",
+      "pt": "Colunas iniciais",
+      "ru": "Начальное число столбцов",
+      "zh": "初始列数"
+     }
+    },
+    {
+     "name": "settings_geometry_height",
+     "en": "Window height",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "ارتفاع النافذة",
+      "bn": "উইন্ডোর উচ্চতা",
+      "de": "Fensterhöhe",
+      "es": "Alto de ventana",
+      "fr": "Hauteur de fenêtre",
+      "hi": "विंडो ऊँचाई",
+      "ja": "ウィンドウ高さ",
+      "ko": "창 높이",
+      "pt": "Altura da janela",
+      "ru": "Высота окна",
+      "zh": "窗口高度"
+     }
+    },
+    {
+     "name": "settings_geometry_padding",
+     "en": "Padding px",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الحاشية (بكسل)",
+      "bn": "প্যাডিং (px)",
+      "de": "Innenabstand (px)",
+      "es": "Relleno (px)",
+      "fr": "Marge interne (px)",
+      "hi": "पैडिंग (px)",
+      "ja": "余白 (px)",
+      "ko": "안쪽 여백 (px)",
+      "pt": "Preenchimento (px)",
+      "ru": "Отступ (px)",
+      "zh": "内边距 (px)"
+     }
+    },
+    {
+     "name": "settings_geometry_rows",
+     "en": "Initial rows",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الصفوف المبدئية",
+      "bn": "প্রাথমিক সারি",
+      "de": "Anfangszeilen",
+      "es": "Filas iniciales",
+      "fr": "Lignes initiales",
+      "hi": "प्रारंभिक पंक्तियाँ",
+      "ja": "初期行数",
+      "ko": "초기 행 수",
+      "pt": "Linhas iniciais",
+      "ru": "Начальное число строк",
+      "zh": "初始行数"
+     }
+    },
+    {
+     "name": "settings_geometry_tab_strip_max",
+     "en": "Tab strip max height px",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "أقصى ارتفاع لشريط التبويبات (بكسل)",
+      "bn": "ট্যাব বারের সর্বোচ্চ উচ্চতা (px)",
+      "de": "Max. Tableisten-Höhe (px)",
+      "es": "Altura máx. barra de pestañas (px)",
+      "fr": "Hauteur max. barre d'onglets (px)",
+      "hi": "टैब पट्टी अधिकतम ऊँचाई (px)",
+      "ja": "タブバー最大高さ (px)",
+      "ko": "탭 표시줄 최대 높이 (px)",
+      "pt": "Altura máx. da barra de abas (px)",
+      "ru": "Макс. высота панели вкладок (px)",
+      "zh": "标签栏最大高度 (px)"
+     }
+    },
+    {
+     "name": "settings_geometry_width",
+     "en": "Window width",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "عرض النافذة",
+      "bn": "উইন্ডোর প্রস্থ",
+      "de": "Fensterbreite",
+      "es": "Ancho de ventana",
+      "fr": "Largeur de fenêtre",
+      "hi": "विंडो चौड़ाई",
+      "ja": "ウィンドウ幅",
+      "ko": "창 너비",
+      "pt": "Largura da janela",
+      "ru": "Ширина окна",
+      "zh": "窗口宽度"
+     }
+    },
+    {
+     "name": "settings_language_auto",
+     "en": "System default",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "افتراضي النظام",
+      "bn": "সিস্টেম ডিফল্ট",
+      "de": "Systemstandard",
+      "es": "Predeterminado del sistema",
+      "fr": "Langue du système",
+      "hi": "सिस्टम डिफ़ॉल्ट",
+      "ja": "システム既定",
+      "ko": "시스템 기본값",
+      "pt": "Padrão do sistema",
+      "ru": "Язык системы",
+      "zh": "跟随系统"
+     }
+    },
+    {
+     "name": "settings_language_label",
+     "en": "Interface language",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "لغة الواجهة",
+      "bn": "ইন্টারফেসের ভাষা",
+      "de": "Oberflächensprache",
+      "es": "Idioma de la interfaz",
+      "fr": "Langue de l'interface",
+      "hi": "इंटरफ़ेस भाषा",
+      "ja": "表示言語",
+      "ko": "인터페이스 언어",
+      "pt": "Idioma da interface",
+      "ru": "Язык интерфейса",
+      "zh": "界面语言"
+     }
+    },
+    {
+     "name": "settings_notifications_long_cmd",
+     "en": "Long command threshold s (0 = off)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "حد الأمر الطويل (ث، 0 = إيقاف)",
+      "bn": "দীর্ঘ কমান্ড সীমা সে. (0 = বন্ধ)",
+      "de": "Schwelle für lange Befehle s (0 = aus)",
+      "es": "Umbral de comando largo s (0 = desactivado)",
+      "fr": "Seuil de commande longue s (0 = arrêt)",
+      "hi": "लंबे कमांड की सीमा से. (0 = बंद)",
+      "ja": "長時間コマンド閾値 秒 (0＝無効)",
+      "ko": "장시간 명령 기준 초 (0=끄기)",
+      "pt": "Limite de comando longo s (0 = desligado)",
+      "ru": "Порог долгой команды с (0 = выкл.)",
+      "zh": "长命令通知阈值（秒，0 为关闭）"
+     }
+    },
+    {
+     "name": "settings_notifications_relay_mode",
+     "en": "Peer notification relay mode",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "وضع تحويل إشعارات الأقران",
+      "bn": "পিয়ার বিজ্ঞপ্তি রিলে মোড",
+      "de": "Peer-Benachrichtigungs-Weiterleitung",
+      "es": "Modo de reenvío de notificaciones",
+      "fr": "Mode de relais des notifications",
+      "hi": "पीयर सूचना रिले मोड",
+      "ja": "ピア通知転送モード",
+      "ko": "피어 알림 전달 모드",
+      "pt": "Modo de envio de notificações",
+      "ru": "Режим пересылки уведомлений пиру",
+      "zh": "对端通知转发模式"
+     }
+    },
+    {
+     "name": "settings_notifications_shade_allowlist",
+     "en": "Inbound Android shade allowlist (comma separated)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "قائمة السماح لإشعارات Android الواردة (مفصولة بفاصلة)",
+      "bn": "আগত Android নোটিফিকেশন অনুমোদন তালিকা (কমা দিয়ে আলাদা)",
+      "de": "Erlaubte Android-Benachrichtigungs-Apps (kommagetrennt)",
+      "es": "Lista permitida de notificaciones Android (separadas por comas)",
+      "fr": "Liste autorisée de notifications Android (séparées par virgules)",
+      "hi": "इनबाउंड Android सूचना अनुमति सूची (कॉमा से अलग)",
+      "ja": "受信 Android 通知許可リスト（カンマ区切り）",
+      "ko": "수신 Android 알림 허용 목록(쉼표로 구분)",
+      "pt": "Lista permitida de notificações Android (separadas por vírgula)",
+      "ru": "Разрешённые уведомления Android (через запятую)",
+      "zh": "入站 Android 通知栏白名单（逗号分隔）"
+     }
+    },
+    {
+     "name": "settings_peer_allow_http_pairing",
+     "en": "Allow new HTTP MCP pairings",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "السماح باقترانات HTTP MCP جديدة",
+      "bn": "নতুন HTTP MCP পেয়ারিং অনুমোদন করুন",
+      "de": "Neue HTTP-MCP-Kopplungen zulassen",
+      "es": "Permitir nuevos emparejamientos HTTP MCP",
+      "fr": "Autoriser les nouveaux appairages HTTP MCP",
+      "hi": "नए HTTP MCP पेयरिंग की अनुमति दें",
+      "ja": "新しい HTTP MCP ペアリングを許可",
+      "ko": "새 HTTP MCP 페어링 허용",
+      "pt": "Permitir novos pareamentos HTTP MCP",
+      "ru": "Разрешить новые сопряжения HTTP MCP",
+      "zh": "允许新的 HTTP MCP 配对"
+     }
+    },
+    {
+     "name": "settings_peer_default_ssh",
+     "en": "Default Haven SSH profile ID (blank = auto)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "معرف ملف SSH الافتراضي لـ Haven (فارغ = تلقائي)",
+      "bn": "ডিফল্ট Haven SSH প্রোফাইল আইডি (খালি = স্বয়ংক্রিয়)",
+      "de": "Standard-Haven-SSH-Profil-ID (leer = automatisch)",
+      "es": "ID de perfil SSH Haven predeterminado (vacío = auto)",
+      "fr": "ID de profil SSH Haven par défaut (vide = auto)",
+      "hi": "डिफ़ॉल्ट Haven SSH प्रोफ़ाइल आईडी (खाली = स्वतः)",
+      "ja": "既定の Haven SSH プロファイル ID（空欄＝自動）",
+      "ko": "기본 Haven SSH 프로필 ID(비우면 자동)",
+      "pt": "ID padrão do perfil SSH Haven (vazio = auto)",
+      "ru": "ID SSH-профиля Haven по умолчанию (пусто = авто)",
+      "zh": "默认 Haven SSH 配置 ID（留空为自动）"
+     }
+    },
+    {
+     "name": "settings_peer_haven_ca_cert",
+     "en": "Haven TLS CA cert PEM path (blank = system CAs)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "مسار شهادة Haven TLS CA PEM (فارغ = شهادات النظام)",
+      "bn": "Haven TLS CA সার্টিফিকেট PEM পাথ (খালি = সিস্টেম CA)",
+      "de": "Haven-TLS-CA-Zertifikat PEM-Pfad (leer = System-CAs)",
+      "es": "Ruta PEM del certificado CA TLS de Haven (vacío = CAs del sistema)",
+      "fr": "Chemin PEM du certificat CA TLS Haven (vide = CA système)",
+      "hi": "Haven TLS CA प्रमाणपत्र PEM पथ (खाली = सिस्टम CA)",
+      "ja": "Haven TLS CA 証明書 PEM パス（空欄＝システム CA）",
+      "ko": "Haven TLS CA 인증서 PEM 경로(비우면 시스템 CA)",
+      "pt": "Caminho PEM do certificado CA TLS do Haven (vazio = CAs do sistema)",
+      "ru": "Путь к PEM-сертификату Haven TLS CA (пусто = системные CA)",
+      "zh": "Haven TLS CA 证书 PEM 路径（留空使用系统 CA）"
+     }
+    },
+    {
+     "name": "settings_peer_http_allowed_ips",
+     "en": "Inbound HTTP allowed IPs/CIDRs (comma-sep, blank = any)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "عناوين IP/CIDR المسموحة لـ HTTP الوارد (مفصولة بفاصلة، فارغ = الكل)",
+      "bn": "আগত HTTP অনুমোদিত IP/CIDR (কমা দিয়ে আলাদা, খালি = যেকোনো)",
+      "de": "Erlaubte eingehende HTTP-IPs/CIDRs (kommagetrennt, leer = alle)",
+      "es": "IPs/CIDRs permitidas en HTTP entrante (comas, vacío = cualquiera)",
+      "fr": "IP/CIDR autorisés en HTTP entrant (virgules, vide = tous)",
+      "hi": "इनबाउंड HTTP अनुमत IP/CIDR (कॉमा से अलग, खाली = कोई भी)",
+      "ja": "受信 HTTP 許可 IP/CIDR（カンマ区切り、空欄＝制限なし）",
+      "ko": "수신 HTTP 허용 IP/CIDR(쉼표 구분, 비우면 모두 허용)",
+      "pt": "IPs/CIDRs permitidos em HTTP de entrada (vírgula, vazio = qualquer)",
+      "ru": "Разрешённые IP/CIDR для входящего HTTP (через запятую, пусто = любые)",
+      "zh": "入站 HTTP 允许的 IP/CIDR（逗号分隔，留空为不限）"
+     }
+    },
+    {
+     "name": "settings_peer_relay_consent",
+     "en": "Relay unfocused consent prompts to Haven signer",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "تحويل طلبات الموافقة غير المركزة إلى موقع Haven",
+      "bn": "ফোকাস না থাকলে সম্মতি অনুরোধ Haven স্বাক্ষরকারীতে পাঠান",
+      "de": "Unfokussierte Zustimmungsanfragen an Haven-Signierer weiterleiten",
+      "es": "Reenviar solicitudes de consentimiento sin foco al firmante Haven",
+      "fr": "Relayer les demandes d'accord sans focus vers le signataire Haven",
+      "hi": "अनफ़ोकस्ड सहमति अनुरोध Haven साइनर को भेजें",
+      "ja": "非フォーカス時の確認プロンプトを Haven 署名者へ転送",
+      "ko": "비활성 시 승인 요청을 Haven 서명자로 전달",
+      "pt": "Encaminhar pedidos de consentimento sem foco ao assinante Haven",
+      "ru": "Пересылать запросы согласия без фокуса на подписант Haven",
+      "zh": "窗口失焦时将确认提示转发至 Haven 签名端"
+     }
+    },
+    {
+     "name": "settings_peer_unfocused_grace",
+     "en": "Unfocused consent relay grace ms",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "مهلة تحويل الموافقة غير المركزة (مللي ث)",
+      "bn": "সম্মতি রিলে বিলম্ব (ms)",
+      "de": "Verzögerung vor Weiterleitung (ms)",
+      "es": "Espera antes de reenviar consentimiento (ms)",
+      "fr": "Délai avant relais d'accord (ms)",
+      "hi": "सहमति रिले प्रतीक्षा (ms)",
+      "ja": "非フォーカス転送猶予 (ms)",
+      "ko": "비활성 승인 전달 유예 (ms)",
+      "pt": "Atraso para envio de consentimento (ms)",
+      "ru": "Задержка пересылки согласия (мс)",
+      "zh": "失焦确认转发宽限（毫秒）"
+     }
+    },
+    {
+     "name": "settings_reset_defaults",
+     "en": "Reset to Defaults",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "استعادة الافتراضيات",
+      "bn": "ডিফল্টে রিসেট করুন",
+      "de": "Auf Standard zurücksetzen",
+      "es": "Restablecer valores",
+      "fr": "Réinitialiser par défaut",
+      "hi": "डिफ़ॉल्ट पर रीसेट करें",
+      "ja": "既定値に戻す",
+      "ko": "기본값으로 재설정",
+      "pt": "Restaurar padrões",
+      "ru": "Сбросить по умолчанию",
+      "zh": "恢复默认"
+     }
+    },
+    {
+     "name": "settings_section_colors",
+     "en": "Colors (#rrggbb)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الألوان (#rrggbb)",
+      "bn": "রঙ (#rrggbb)",
+      "de": "Farben (#rrggbb)",
+      "es": "Colores (#rrggbb)",
+      "fr": "Couleurs (#rrggbb)",
+      "hi": "रंग (#rrggbb)",
+      "ja": "配色 (#rrggbb)",
+      "ko": "색상 (#rrggbb)",
+      "pt": "Cores (#rrggbb)",
+      "ru": "Цвета (#rrggbb)",
+      "zh": "颜色 (#rrggbb)"
+     }
+    },
+    {
+     "name": "settings_section_font",
+     "en": "Font",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الخط",
+      "bn": "ফন্ট",
+      "de": "Schriftart",
+      "es": "Fuente",
+      "fr": "Police",
+      "hi": "फ़ॉन्ट",
+      "ja": "フォント",
+      "ko": "글꼴",
+      "pt": "Fonte",
+      "ru": "Шрифт",
+      "zh": "字体"
+     }
+    },
+    {
+     "name": "settings_section_geometry",
+     "en": "Geometry",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الأبعاد",
+      "bn": "জ্যামিতি",
+      "de": "Geometrie",
+      "es": "Geometría",
+      "fr": "Géométrie",
+      "hi": "ज्यामिति",
+      "ja": "ジオメトリ",
+      "ko": "크기 및 여백",
+      "pt": "Geometria",
+      "ru": "Геометрия",
+      "zh": "几何尺寸"
+     }
+    },
+    {
+     "name": "settings_section_language",
+     "en": "Language",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "اللغة",
+      "bn": "ভাষা",
+      "de": "Sprache",
+      "es": "Idioma",
+      "fr": "Langue",
+      "hi": "भाषा",
+      "ja": "言語",
+      "ko": "언어",
+      "pt": "Idioma",
+      "ru": "Язык",
+      "zh": "语言"
+     }
+    },
+    {
+     "name": "settings_section_notifications",
+     "en": "Notifications",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الإشعارات",
+      "bn": "বিজ্ঞপ্তি",
+      "de": "Benachrichtigungen",
+      "es": "Notificaciones",
+      "fr": "Notifications",
+      "hi": "सूचनाएँ",
+      "ja": "通知",
+      "ko": "알림",
+      "pt": "Notificações",
+      "ru": "Уведомления",
+      "zh": "通知"
+     }
+    },
+    {
+     "name": "settings_section_peer",
+     "en": "Peer",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الأقران",
+      "bn": "পিয়ার",
+      "de": "Peer",
+      "es": "Par",
+      "fr": "Pair",
+      "hi": "पीयर",
+      "ja": "ピア",
+      "ko": "피어",
+      "pt": "Par",
+      "ru": "Пир",
+      "zh": "对等节点"
+     }
+    },
+    {
+     "name": "settings_section_sessions",
+     "en": "Sessions",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الجلسات",
+      "bn": "সেশন",
+      "de": "Sitzungen",
+      "es": "Sesiones",
+      "fr": "Sessions",
+      "hi": "सत्र",
+      "ja": "セッション",
+      "ko": "세션",
+      "pt": "Sessões",
+      "ru": "Сессии",
+      "zh": "会话"
+     }
+    },
+    {
+     "name": "settings_section_terminal",
+     "en": "Terminal",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الطرفية",
+      "bn": "টার্মিনাল",
+      "de": "Terminal",
+      "es": "Terminal",
+      "fr": "Terminal",
+      "hi": "टर्मिनल",
+      "ja": "ターミナル",
+      "ko": "터미널",
+      "pt": "Terminal",
+      "ru": "Терминал",
+      "zh": "终端"
+     }
+    },
+    {
+     "name": "settings_serialize_error",
+     "en": "Could not serialise: {err}",
+     "comment": "Settings",
+     "args": [
+      "{err}"
+     ],
+     "t": {
+      "ar": "تعذر التسلسل: {err}",
+      "bn": "সিরিয়ালাইজ করা যায়নি: {err}",
+      "de": "Konnte nicht serialisieren: {err}",
+      "es": "No se pudo serializar: {err}",
+      "fr": "Échec de sérialisation : {err}",
+      "hi": "सीरियलाइज़ नहीं किया जा सका: {err}",
+      "ja": "シリアライズに失敗: {err}",
+      "ko": "직렬화 실패: {err}",
+      "pt": "Não foi possível serializar: {err}",
+      "ru": "Не удалось сериализовать: {err}",
+      "zh": "无法序列化：{err}"
+     }
+    },
+    {
+     "name": "settings_sessions_connect_timeout",
+     "en": "Connect timeout s",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "مهلة الاتصال (ث)",
+      "bn": "সংযোগ টাইমআউট (সে.)",
+      "de": "Verbindungs-Timeout (s)",
+      "es": "Tiempo límite de conexión (s)",
+      "fr": "Délai de connexion (s)",
+      "hi": "कनेक्ट टाइमआउट (से.)",
+      "ja": "接続タイムアウト (秒)",
+      "ko": "연결 시간 초과 (초)",
+      "pt": "Tempo limite de conexão (s)",
+      "ru": "Тайм-аут подключения (с)",
+      "zh": "连接超时（秒）"
+     }
+    },
+    {
+     "name": "settings_sessions_create_if_missing",
+     "en": "Attach or create when opening a session",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الاتصال أو الإنشاء عند فتح جلسة",
+      "bn": "সেশন খোলার সময় যুক্ত বা তৈরি করুন",
+      "de": "Beim Öffnen einer Sitzung anhängen oder erstellen",
+      "es": "Conectar o crear al abrir una sesión",
+      "fr": "Attacher ou créer à l'ouverture d'une session",
+      "hi": "सत्र खोलते समय अटैच या नया बनाएँ",
+      "ja": "セッションを開くときに接続または新規作成",
+      "ko": "세션을 열 때 연결하거나 없으면 생성",
+      "pt": "Anexar ou criar ao abrir uma sessão",
+      "ru": "Подключать или создавать при открытии сессии",
+      "zh": "打开会话时附加或在不存在时创建"
+     }
+    },
+    {
+     "name": "settings_sessions_discovery_timeout",
+     "en": "Discovery timeout ms",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "مهلة الاكتشاف (مللي ث)",
+      "bn": "অনুসন্ধান টাইমআউট (ms)",
+      "de": "Erkennungs-Timeout (ms)",
+      "es": "Tiempo límite de descubrimiento (ms)",
+      "fr": "Délai de découverte (ms)",
+      "hi": "खोज टाइमआउट (ms)",
+      "ja": "検出タイムアウト (ms)",
+      "ko": "탐색 시간 초과 (ms)",
+      "pt": "Tempo limite de descoberta (ms)",
+      "ru": "Тайм-аут обнаружения (мс)",
+      "zh": "发现超时（毫秒）"
+     }
+    },
+    {
+     "name": "settings_sessions_hosts",
+     "en": "Hosts (comma separated)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "المضيفون (مفصولة بفاصلة)",
+      "bn": "হোস্ট (কমা দিয়ে আলাদা)",
+      "de": "Hosts (kommagetrennt)",
+      "es": "Hosts (separados por comas)",
+      "fr": "Hôtes (séparés par virgules)",
+      "hi": "होस्ट (कॉमा से अलग)",
+      "ja": "ホスト（カンマ区切り）",
+      "ko": "호스트(쉼표로 구분)",
+      "pt": "Hosts (separados por vírgula)",
+      "ru": "Хосты (через запятую)",
+      "zh": "主机列表（逗号分隔）"
+     }
+    },
+    {
+     "name": "settings_sessions_ignore_size",
+     "en": "Ignore this client's size (tmux)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "تجاهل حجم هذا العميل (tmux)",
+      "bn": "এই ক্লায়েন্টের আকার উপেক্ষা করুন (tmux)",
+      "de": "Größe dieses Clients ignorieren (tmux)",
+      "es": "Ignorar tamaño de este cliente (tmux)",
+      "fr": "Ignorer la taille de ce client (tmux)",
+      "hi": "इस क्लाइंट का आकार अनदेखा करें (tmux)",
+      "ja": "このクライアントのサイズを無視 (tmux)",
+      "ko": "이 클라이언트 크기 무시 (tmux)",
+      "pt": "Ignorar tamanho deste cliente (tmux)",
+      "ru": "Игнорировать размер этого клиента (tmux)",
+      "zh": "忽略此客户端尺寸（tmux）"
+     }
+    },
+    {
+     "name": "settings_sessions_preferred",
+     "en": "Preferred multiplexer",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "المجمع المفضل",
+      "bn": "পছন্দের মাল্টিপ্লেক্সার",
+      "de": "Bevorzugter Multiplexer",
+      "es": "Multiplexor preferido",
+      "fr": "Multiplexeur préféré",
+      "hi": "पसंदीदा मल्टीप्लेक्सर",
+      "ja": "優先マルチプレクサ",
+      "ko": "기본 멀티플렉서",
+      "pt": "Multiplexador preferido",
+      "ru": "Предпочитаемый мультиплексор",
+      "zh": "首选复用器"
+     }
+    },
+    {
+     "name": "settings_sessions_refresh_interval",
+     "en": "Refresh interval s (0 = off)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "فترة التحديث (ث، 0 = إيقاف)",
+      "bn": "রিফ্রেশ বিরতি (সে., 0 = বন্ধ)",
+      "de": "Aktualisierungsintervall s (0 = aus)",
+      "es": "Intervalo de actualización s (0 = desactivado)",
+      "fr": "Intervalle d'actualisation s (0 = arrêt)",
+      "hi": "रिफ़्रेश अंतराल से. (0 = बंद)",
+      "ja": "更新間隔 秒 (0＝無効)",
+      "ko": "새로고침 간격 초 (0=끄기)",
+      "pt": "Intervalo de atualização s (0 = desligado)",
+      "ru": "Интервал обновления с (0 = выкл.)",
+      "zh": "刷新间隔（秒，0 为关闭）"
+     }
+    },
+    {
+     "name": "settings_sessions_remote_term",
+     "en": "Remote TERM",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "متغير TERM البعيد",
+      "bn": "রিমোট TERM",
+      "de": "Entferntes TERM",
+      "es": "TERM remoto",
+      "fr": "TERM distant",
+      "hi": "रिमोट TERM",
+      "ja": "リモート TERM",
+      "ko": "원격 TERM",
+      "pt": "TERM remoto",
+      "ru": "Удалённый TERM",
+      "zh": "远程 TERM"
+     }
+    },
+    {
+     "name": "settings_sessions_root_session",
+     "en": "Constellation root session (blank = none)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الجلسة الجذرية (فارغ = لا يوجد)",
+      "bn": "মূল কনস্টেলেশন সেশন (খালি = নেই)",
+      "de": "Konstellations-Wurzelsitzung (leer = keine)",
+      "es": "Sesión raíz de constelación (vacío = ninguna)",
+      "fr": "Session racine de constellation (vide = aucune)",
+      "hi": "कॉन्स्टेलेशन मूल सत्र (खाली = कोई नहीं)",
+      "ja": "コンステレーションルートセッション（空欄＝なし）",
+      "ko": "루트 세션(비우면 없음)",
+      "pt": "Sessão raiz da constelação (vazio = nenhuma)",
+      "ru": "Корневая сессия созвездия (пусто = нет)",
+      "zh": "集群根会话（留空为无）"
+     }
+    },
+    {
+     "name": "settings_sessions_show_exited",
+     "en": "Show exited zellij sessions",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "إظهار جلسات zellij المنتهية",
+      "bn": "সমাপ্ত zellij সেশন দেখান",
+      "de": "Beendete zellij-Sitzungen anzeigen",
+      "es": "Mostrar sesiones zellij finalizadas",
+      "fr": "Afficher les sessions zellij terminées",
+      "hi": "समाप्त zellij सत्र दिखाएँ",
+      "ja": "終了済み zellij セッションを表示",
+      "ko": "종료된 zellij 세션 표시",
+      "pt": "Mostrar sessões zellij encerradas",
+      "ru": "Показывать завершённые сессии zellij",
+      "zh": "显示已退出的 zellij 会话"
+     }
+    },
+    {
+     "name": "settings_sessions_ssh_program",
+     "en": "ssh program",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "برنامج ssh",
+      "bn": "ssh প্রোগ্রাম",
+      "de": "ssh-Programm",
+      "es": "Programa ssh",
+      "fr": "Programme ssh",
+      "hi": "ssh प्रोग्राम",
+      "ja": "ssh プログラム",
+      "ko": "ssh 프로그램",
+      "pt": "Programa ssh",
+      "ru": "Программа ssh",
+      "zh": "ssh 程序路径"
+     }
+    },
+    {
+     "name": "settings_sessions_tmux_program",
+     "en": "tmux program",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "برنامج tmux",
+      "bn": "tmux প্রোগ্রাম",
+      "de": "tmux-Programm",
+      "es": "Programa tmux",
+      "fr": "Programme tmux",
+      "hi": "tmux प्रोग्राम",
+      "ja": "tmux プログラム",
+      "ko": "tmux 프로그램",
+      "pt": "Programa tmux",
+      "ru": "Программа tmux",
+      "zh": "tmux 程序路径"
+     }
+    },
+    {
+     "name": "settings_sessions_tmux_socket",
+     "en": "tmux socket (blank = default)",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "مقبس tmux (فارغ = افتراضي)",
+      "bn": "tmux সকেট (খালি = ডিফল্ট)",
+      "de": "tmux-Socket (leer = Standard)",
+      "es": "Socket tmux (vacío = predeterminado)",
+      "fr": "Socket tmux (vide = défaut)",
+      "hi": "tmux सॉकेट (खाली = डिफ़ॉल्ट)",
+      "ja": "tmux ソケット（空欄＝既定）",
+      "ko": "tmux 소켓(비우면 기본값)",
+      "pt": "Socket tmux (vazio = padrão)",
+      "ru": "Сокет tmux (пусто = по умолчанию)",
+      "zh": "tmux 套接字（留空为默认）"
+     }
+    },
+    {
+     "name": "settings_sessions_zellij_program",
+     "en": "zellij program",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "برنامج zellij",
+      "bn": "zellij প্রোগ্রাম",
+      "de": "zellij-Programm",
+      "es": "Programa zellij",
+      "fr": "Programme zellij",
+      "hi": "zellij प्रोग्राम",
+      "ja": "zellij プログラム",
+      "ko": "zellij 프로그램",
+      "pt": "Programa zellij",
+      "ru": "Программа zellij",
+      "zh": "zellij 程序路径"
+     }
+    },
+    {
+     "name": "settings_terminal_scrollback",
+     "en": "Scrollback lines",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "أسطر سجل التمرير",
+      "bn": "স্ক্রলব্যাক লাইন",
+      "de": "Verlaufszeilen",
+      "es": "Líneas de historial",
+      "fr": "Lignes d'historique",
+      "hi": "स्क्रॉलबैक पंक्तियाँ",
+      "ja": "スクロールバック行数",
+      "ko": "스크롤백 줄 수",
+      "pt": "Linhas de histórico",
+      "ru": "Строк в истории",
+      "zh": "回滚行数"
+     }
+    },
+    {
+     "name": "settings_title",
+     "en": "Settings",
+     "comment": "Settings",
+     "args": [],
+     "t": {
+      "ar": "الإعدادات",
+      "bn": "সেটিংস",
+      "de": "Einstellungen",
+      "es": "Configuración",
+      "fr": "Paramètres",
+      "hi": "सेटिंग्स",
+      "ja": "設定",
+      "ko": "설정",
+      "pt": "Configurações",
+      "ru": "Настройки",
+      "zh": "设置"
+     }
+    },
+    {
+     "name": "settings_write_error",
+     "en": "Could not write: {err}",
+     "comment": "Settings",
+     "args": [
+      "{err}"
+     ],
+     "t": {
+      "ar": "تعذرت الكتابة: {err}",
+      "bn": "লেখা যায়নি: {err}",
+      "de": "Konnte nicht schreiben: {err}",
+      "es": "No se pudo escribir: {err}",
+      "fr": "Échec d'écriture : {err}",
+      "hi": "लिखा नहीं जा सका: {err}",
+      "ja": "書き込みに失敗: {err}",
+      "ko": "쓰기 실패: {err}",
+      "pt": "Não foi possível gravar: {err}",
+      "ru": "Не удалось записать: {err}",
+      "zh": "无法写入：{err}"
+     }
+    },
+    {
+     "name": "settings_writes_path",
+     "en": "Writes {path}",
+     "comment": "Settings",
+     "args": [
+      "{path}"
+     ],
+     "t": {
+      "ar": "يكتب في {path}",
+      "bn": "{path}-এ লেখা হবে",
+      "de": "Schreibt nach {path}",
+      "es": "Escribe en {path}",
+      "fr": "Écrit dans {path}",
+      "hi": "{path} में सहेजा जाएगा",
+      "ja": "保存先: {path}",
+      "ko": "저장 경로: {path}",
+      "pt": "Grava em {path}",
+      "ru": "Записывает в {path}",
+      "zh": "写入路径：{path}"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Command Palette",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "palette_placeholder",
+     "en": "Type an action, slug, or shortcut…",
+     "comment": "Command Palette",
+     "args": [],
+     "t": {
+      "ar": "اكتب إجراءً أو معرّفاً أو اختصاراً…",
+      "bn": "অ্যাকশন, স্লাগ বা শর্টকাট লিখুন…",
+      "de": "Aktion, Slug oder Kürzel eingeben…",
+      "es": "Escribe una acción, slug o atajo…",
+      "fr": "Saisissez une action, un slug ou un raccourci…",
+      "hi": "क्रिया, स्लग या शॉर्टकट टाइप करें…",
+      "ja": "アクション名・スラッグ・ショートカットを入力…",
+      "ko": "동작, 슬러그 또는 단축키 입력…",
+      "pt": "Digite uma ação, slug ou atalho…",
+      "ru": "Введите действие, slug или сочетание клавиш…",
+      "zh": "输入操作名称、标识符或快捷键…"
+     }
+    },
+    {
+     "name": "palette_title",
+     "en": "Command Palette",
+     "comment": "Command Palette",
+     "args": [],
+     "t": {
+      "ar": "لوحة الأوامر",
+      "bn": "কমান্ড প্যালেট",
+      "de": "Befehlspalette",
+      "es": "Paleta de comandos",
+      "fr": "Palette de commandes",
+      "hi": "कमांड पैलेट",
+      "ja": "コマンドパレット",
+      "ko": "명령 팔레트",
+      "pt": "Paleta de comandos",
+      "ru": "Палитра команд",
+      "zh": "命令面板"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Session Picker",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "picker_hint",
+     "en": "Return: new tab   Shift+Return: new window",
+     "comment": "Session Picker",
+     "args": [],
+     "t": {
+      "ar": "Enter: تبويب جديد   Shift+Enter: نافذة جديدة",
+      "bn": "Enter: নতুন ট্যাব   Shift+Enter: নতুন উইন্ডো",
+      "de": "Enter: neuer Tab   Shift+Enter: neues Fenster",
+      "es": "Intro: nueva pestaña   Shift+Intro: nueva ventana",
+      "fr": "Entrée : nouvel onglet   Maj+Entrée : nouvelle fenêtre",
+      "hi": "Enter: नया टैब   Shift+Enter: नई विंडो",
+      "ja": "Enter: 新規タブ   Shift+Enter: 新規ウィンドウ",
+      "ko": "Enter: 새 탭   Shift+Enter: 새 창",
+      "pt": "Enter: nova aba   Shift+Enter: nova janela",
+      "ru": "Enter: новая вкладка   Shift+Enter: новое окно",
+      "zh": "回车：新标签页   Shift+回车：新窗口"
+     }
+    },
+    {
+     "name": "picker_open_grid",
+     "en": "Open Grid",
+     "comment": "Session Picker",
+     "args": [],
+     "t": {
+      "ar": "فتح الشبكة",
+      "bn": "গ্রিড খুলুন",
+      "de": "Raster öffnen",
+      "es": "Abrir cuadrícula",
+      "fr": "Ouvrir la grille",
+      "hi": "ग्रिड खोलें",
+      "ja": "グリッドを開く",
+      "ko": "그리드 열기",
+      "pt": "Abrir grade",
+      "ru": "Открыть сетку",
+      "zh": "打开网格"
+     }
+    },
+    {
+     "name": "picker_placeholder",
+     "en": "Filter by session, host, device, or multiplexer…",
+     "comment": "Session Picker",
+     "args": [],
+     "t": {
+      "ar": "تصفية حسب الجلسة أو المضيف أو الجهاز أو المضاعف…",
+      "bn": "সেশন, হোস্ট, ডিভাইস বা মাল্টিপ্লেক্সার দিয়ে ফিল্টার করুন…",
+      "de": "Nach Sitzung, Host, Gerät oder Multiplexer filtern…",
+      "es": "Filtrar por sesión, host, dispositivo o multiplexor…",
+      "fr": "Filtrer par session, hôte, appareil ou multiplexeur…",
+      "hi": "सत्र, होस्ट, डिवाइस या मल्टीप्लेक्सर के अनुसार फ़िल्टर करें…",
+      "ja": "セッション・ホスト・デバイス・マルチプレクサで絞り込み…",
+      "ko": "세션, 호스트, 기기 또는 멀티플렉서로 필터링…",
+      "pt": "Filtrar por sessão, host, dispositivo ou multiplexador…",
+      "ru": "Фильтр по сессии, хосту, устройству или мультиплексору…",
+      "zh": "按会话、主机、设备或复用器筛选…"
+     }
+    },
+    {
+     "name": "picker_title",
+     "en": "Sessions",
+     "comment": "Session Picker",
+     "args": [],
+     "t": {
+      "ar": "الجلسات",
+      "bn": "সেশন",
+      "de": "Sitzungen",
+      "es": "Sesiones",
+      "fr": "Sessions",
+      "hi": "सत्र",
+      "ja": "セッション",
+      "ko": "세션",
+      "pt": "Sessões",
+      "ru": "Сессии",
+      "zh": "会话"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Agent Activity & Audit",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "audit_col_args",
+     "en": "Redacted Args",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "المعطيات المنقحة",
+      "bn": "সংরক্ষিত আর্গুমেন্ট",
+      "de": "Bereinigte Argumente",
+      "es": "Argumentos redactados",
+      "fr": "Arguments masqués",
+      "hi": "संपादित तर्क",
+      "ja": "マスク済み引数",
+      "ko": "마스킹된 인자",
+      "pt": "Argumentos ocultados",
+      "ru": "Скрытые аргументы",
+      "zh": "脱敏参数"
+     }
+    },
+    {
+     "name": "audit_col_client",
+     "en": "Client",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "العميل",
+      "bn": "ক্লায়েন্ট",
+      "de": "Client",
+      "es": "Cliente",
+      "fr": "Client",
+      "hi": "क्लाइंट",
+      "ja": "クライアント",
+      "ko": "클라이언트",
+      "pt": "Cliente",
+      "ru": "Клиент",
+      "zh": "客户端"
+     }
+    },
+    {
+     "name": "audit_col_decision",
+     "en": "Decision",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "القرار",
+      "bn": "সিদ্ধান্ত",
+      "de": "Entscheidung",
+      "es": "Decisión",
+      "fr": "Décision",
+      "hi": "निर्णय",
+      "ja": "判定",
+      "ko": "결정",
+      "pt": "Decisão",
+      "ru": "Решение",
+      "zh": "决策"
+     }
+    },
+    {
+     "name": "audit_col_tier",
+     "en": "Tier",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "المستوى",
+      "bn": "স্তর",
+      "de": "Stufe",
+      "es": "Nivel",
+      "fr": "Niveau",
+      "hi": "टियर",
+      "ja": "ティア",
+      "ko": "티어",
+      "pt": "Nível",
+      "ru": "Уровень",
+      "zh": "级别"
+     }
+    },
+    {
+     "name": "audit_col_verb",
+     "en": "Verb",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "الفعل",
+      "bn": "ক্রিয়া",
+      "de": "Aktion",
+      "es": "Verbo",
+      "fr": "Verbe",
+      "hi": "क्रिया",
+      "ja": "動詞",
+      "ko": "동작",
+      "pt": "Verbo",
+      "ru": "Команда",
+      "zh": "动作"
+     }
+    },
+    {
+     "name": "audit_grants_list",
+     "en": "Standing session grants: {grants}",
+     "comment": "Agent Activity & Audit",
+     "args": [
+      "{grants}"
+     ],
+     "t": {
+      "ar": "أذونات الجلسة الدائمة: {grants}",
+      "bn": "সেশন অনুমতি: {grants}",
+      "de": "Sitzungsfreigaben: {grants}",
+      "es": "Permisos de sesión: {grants}",
+      "fr": "Autorisations de session : {grants}",
+      "hi": "सत्र अनुमतियाँ: {grants}",
+      "ja": "常設セッション許可: {grants}",
+      "ko": "세션 권한: {grants}",
+      "pt": "Permissões de sessão: {grants}",
+      "ru": "Разрешения на сессию: {grants}",
+      "zh": "当前会话授权：{grants}"
+     }
+    },
+    {
+     "name": "audit_grants_none",
+     "en": "Standing session grants: none",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "أذونات الجلسة الدائمة: لا يوجد",
+      "bn": "সেশন অনুমতি: নেই",
+      "de": "Sitzungsfreigaben: keine",
+      "es": "Permisos de sesión: ninguno",
+      "fr": "Autorisations de session : aucune",
+      "hi": "सत्र अनुमतियाँ: कोई नहीं",
+      "ja": "常設セッション許可: なし",
+      "ko": "세션 권한: 없음",
+      "pt": "Permissões de sessão: nenhuma",
+      "ru": "Разрешения на сессию: нет",
+      "zh": "当前会话授权：无"
+     }
+    },
+    {
+     "name": "audit_policies_heading",
+     "en": "Standing policies",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "السياسات الدائمة",
+      "bn": "স্থায়ী নীতি",
+      "de": "Dauerhafte Richtlinien",
+      "es": "Políticas permanentes",
+      "fr": "Politiques permanentes",
+      "hi": "स्थायी नीतियाँ",
+      "ja": "常設ポリシー",
+      "ko": "상시 정책",
+      "pt": "Políticas permanentes",
+      "ru": "Постоянные политики",
+      "zh": "常驻策略"
+     }
+    },
+    {
+     "name": "audit_policies_none",
+     "en": "None proposed or installed.",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "لا توجد سياسات مقترحة أو مثبتة.",
+      "bn": "কোনো নীতি প্রস্তাবিত বা ইনস্টল করা নেই।",
+      "de": "Keine vorgeschlagen oder installiert.",
+      "es": "Ninguna propuesta ni instalada.",
+      "fr": "Aucune proposée ni installée.",
+      "hi": "कोई प्रस्तावित या स्थापित नहीं।",
+      "ja": "提案・適用済みポリシーはありません。",
+      "ko": "제안되거나 설치된 정책이 없습니다.",
+      "pt": "Nenhuma proposta ou instalada.",
+      "ru": "Нет предложенных или установленных.",
+      "zh": "暂无提议或已安装的策略。"
+     }
+    },
+    {
+     "name": "audit_policy_install",
+     "en": "Install",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "تثبيت",
+      "bn": "ইনস্টল",
+      "de": "Installieren",
+      "es": "Instalar",
+      "fr": "Installer",
+      "hi": "इंस्टॉल करें",
+      "ja": "適用",
+      "ko": "설치",
+      "pt": "Instalar",
+      "ru": "Установить",
+      "zh": "安装"
+     }
+    },
+    {
+     "name": "audit_policy_reject",
+     "en": "Reject",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "رفض",
+      "bn": "প্রত্যাখ্যান",
+      "de": "Ablehnen",
+      "es": "Rechazar",
+      "fr": "Rejeter",
+      "hi": "अस्वीकार करें",
+      "ja": "却下",
+      "ko": "거절",
+      "pt": "Rejeitar",
+      "ru": "Отклонить",
+      "zh": "拒绝"
+     }
+    },
+    {
+     "name": "audit_policy_row",
+     "en": "{description}: {rate} call(s)/min, verbs: {verbs}",
+     "comment": "Agent Activity & Audit",
+     "args": [
+      "{description}",
+      "{rate}",
+      "{verbs}"
+     ],
+     "t": {
+      "ar": "{description}: {rate} استدعاء/دقيقة، الأفعال: {verbs}",
+      "bn": "{description}: {rate} কল/মিনিট, ক্রিয়া: {verbs}",
+      "de": "{description}: {rate} Aufruf(e)/Min., Aktionen: {verbs}",
+      "es": "{description}: {rate} llamada(s)/min, verbos: {verbs}",
+      "fr": "{description} : {rate} appel(s)/min, verbes : {verbs}",
+      "hi": "{description}: {rate} कॉल/मिनट, क्रियाएँ: {verbs}",
+      "ja": "{description}: {rate} 回/分、動詞: {verbs}",
+      "ko": "{description}: 분당 {rate}회, 동작: {verbs}",
+      "pt": "{description}: {rate} chamada(s)/min, verbos: {verbs}",
+      "ru": "{description}: {rate} вызов(ов)/мин, команды: {verbs}",
+      "zh": "{description}：每分钟 {rate} 次调用，动作：{verbs}"
+     }
+    },
+    {
+     "name": "audit_revoke_grants",
+     "en": "Revoke Session Grants",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "إلغاء أذونات الجلسة",
+      "bn": "সেশন অনুমতি প্রত্যাহার করুন",
+      "de": "Sitzungsfreigaben widerrufen",
+      "es": "Revocar permisos de sesión",
+      "fr": "Révoquer les autorisations",
+      "hi": "सत्र अनुमतियाँ निरस्त करें",
+      "ja": "セッション許可を取り消す",
+      "ko": "세션 권한 해제",
+      "pt": "Revogar permissões da sessão",
+      "ru": "Отозвать права сессии",
+      "zh": "撤销会话授权"
+     }
+    },
+    {
+     "name": "audit_title",
+     "en": "Agent Activity & Audit Trail",
+     "comment": "Agent Activity & Audit",
+     "args": [],
+     "t": {
+      "ar": "نشاط الوكيل وسجل التدقيق",
+      "bn": "এজেন্ট কার্যকলাপ ও অডিট লগ",
+      "de": "Agentenaktivität & Audit-Protokoll",
+      "es": "Actividad de agentes y auditoría",
+      "fr": "Activité de l'agent et journal d'audit",
+      "hi": "एजेंट गतिविधि और ऑडिट लॉग",
+      "ja": "エージェント活動と監査ログ",
+      "ko": "에이전트 활동 및 감사 기록",
+      "pt": "Atividade do agente e trilha de auditoria",
+      "ru": "Активность агента и журнал аудита",
+      "zh": "代理活动与审计轨迹"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Keybind Cheatsheet",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "cheatsheet_col_action",
+     "en": "Action",
+     "comment": "Keybind Cheatsheet",
+     "args": [],
+     "t": {
+      "ar": "الإجراء",
+      "bn": "অ্যাকশন",
+      "de": "Aktion",
+      "es": "Acción",
+      "fr": "Action",
+      "hi": "क्रिया",
+      "ja": "アクション",
+      "ko": "동작",
+      "pt": "Ação",
+      "ru": "Действие",
+      "zh": "操作"
+     }
+    },
+    {
+     "name": "cheatsheet_col_shortcut",
+     "en": "Shortcut",
+     "comment": "Keybind Cheatsheet",
+     "args": [],
+     "t": {
+      "ar": "الاختصار",
+      "bn": "শর্টকাট",
+      "de": "Kürzel",
+      "es": "Atajo",
+      "fr": "Raccourci",
+      "hi": "शॉर्टकट",
+      "ja": "ショートカット",
+      "ko": "단축키",
+      "pt": "Atalho",
+      "ru": "Клавиши",
+      "zh": "快捷键"
+     }
+    },
+    {
+     "name": "cheatsheet_col_slug",
+     "en": "IPC/MCP Slug",
+     "comment": "Keybind Cheatsheet",
+     "args": [],
+     "t": {
+      "ar": "معرّف IPC/MCP",
+      "bn": "IPC/MCP স্লাগ",
+      "de": "IPC/MCP-Slug",
+      "es": "Slug IPC/MCP",
+      "fr": "Slug IPC/MCP",
+      "hi": "IPC/MCP स्लग",
+      "ja": "IPC/MCP スラッグ",
+      "ko": "IPC/MCP 슬러그",
+      "pt": "Slug IPC/MCP",
+      "ru": "Идентификатор IPC/MCP",
+      "zh": "IPC/MCP 标识符"
+     }
+    },
+    {
+     "name": "cheatsheet_col_tier",
+     "en": "Tier",
+     "comment": "Keybind Cheatsheet",
+     "args": [],
+     "t": {
+      "ar": "المستوى",
+      "bn": "স্তর",
+      "de": "Stufe",
+      "es": "Nivel",
+      "fr": "Niveau",
+      "hi": "टियर",
+      "ja": "ティア",
+      "ko": "티어",
+      "pt": "Nível",
+      "ru": "Уровень",
+      "zh": "级别"
+     }
+    },
+    {
+     "name": "cheatsheet_title",
+     "en": "Mutiny Keybind & IPC Cheatsheet",
+     "comment": "Keybind Cheatsheet",
+     "args": [],
+     "t": {
+      "ar": "مرجع اختصارات Mutiny و IPC",
+      "bn": "Mutiny কীবাইন্ড ও IPC চিটশিট",
+      "de": "Mutiny Tastenkürzel & IPC-Übersicht",
+      "es": "Guía de atajos e IPC de Mutiny",
+      "fr": "Aide-mémoire raccourcis et IPC Mutiny",
+      "hi": "Mutiny कीबाइंड और IPC चीटशीट",
+      "ja": "Mutiny キーバインド & IPC 一覧",
+      "ko": "Mutiny 단축키 및 IPC 치트시트",
+      "pt": "Guia de atalhos e IPC do Mutiny",
+      "ru": "Шпаргалка клавиш и IPC Mutiny",
+      "zh": "Mutiny 快捷键与 IPC 速查表"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Haven Limb Popover",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "limb_alerts_clear",
+     "en": "Clear / Mark Read",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "مسح / كمقروء",
+      "bn": "মুছুন / পঠিত",
+      "de": "Löschen / Gelesen",
+      "es": "Limpiar / Leídas",
+      "fr": "Effacer / Marquer lu",
+      "hi": "साफ़ / पढ़ा हुआ",
+      "ja": "既読にする",
+      "ko": "지우기 / 읽음 표시",
+      "pt": "Limpar / Marcar lido",
+      "ru": "Очистить / Прочитано",
+      "zh": "清除 / 标为已读"
+     }
+    },
+    {
+     "name": "limb_alerts_empty",
+     "en": "No Haven alerts.",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "لا توجد تنبيهات من Haven.",
+      "bn": "কোনো Haven সতর্কতা নেই।",
+      "de": "Keine Haven-Hinweise.",
+      "es": "No hay alertas de Haven.",
+      "fr": "Aucune alerte Haven.",
+      "hi": "कोई Haven अलर्ट नहीं।",
+      "ja": "Haven 通知はありません。",
+      "ko": "Haven 알림이 없습니다.",
+      "pt": "Sem alertas do Haven.",
+      "ru": "Нет оповещений Haven.",
+      "zh": "暂无 Haven 提醒。"
+     }
+    },
+    {
+     "name": "limb_alerts_heading",
+     "en": "Haven Alerts",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "تنبيهات Haven",
+      "bn": "Haven সতর্কতা",
+      "de": "Haven-Hinweise",
+      "es": "Alertas de Haven",
+      "fr": "Alertes Haven",
+      "hi": "Haven अलर्ट",
+      "ja": "Haven 通知",
+      "ko": "Haven 알림",
+      "pt": "Alertas do Haven",
+      "ru": "Оповещения Haven",
+      "zh": "Haven 提醒"
+     }
+    },
+    {
+     "name": "limb_alerts_heading_unread",
+     "en": "Haven Alerts ({count} unread)",
+     "comment": "Haven Limb Popover",
+     "args": [
+      "{count}"
+     ],
+     "t": {
+      "ar": "تنبيهات Haven ({count} غير مقروءة)",
+      "bn": "Haven সতর্কতা ({count} অপঠিত)",
+      "de": "Haven-Hinweise ({count} ungelesen)",
+      "es": "Alertas de Haven ({count} sin leer)",
+      "fr": "Alertes Haven ({count} non lues)",
+      "hi": "Haven अलर्ट ({count} अपठित)",
+      "ja": "Haven 通知（未読 {count} 件）",
+      "ko": "Haven 알림({count}개 읽지 않음)",
+      "pt": "Alertas do Haven ({count} não lidos)",
+      "ru": "Оповещения Haven (непрочитано: {count})",
+      "zh": "Haven 提醒（{count} 条未读）"
+     }
+    },
+    {
+     "name": "limb_allow_new_pairings",
+     "en": "Allow new HTTP pairings",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "السماح باقترانات HTTP جديدة",
+      "bn": "নতুন HTTP পেয়ারিং অনুমোদন করুন",
+      "de": "Neue HTTP-Kopplungen zulassen",
+      "es": "Permitir nuevos emparejamientos HTTP",
+      "fr": "Autoriser les nouveaux appairages HTTP",
+      "hi": "नए HTTP पेयरिंग की अनुमति दें",
+      "ja": "新しい HTTP ペアリングを許可",
+      "ko": "새 HTTP 페어링 허용",
+      "pt": "Permitir novos pareamentos HTTP",
+      "ru": "Разрешить новые HTTP-сопряжения",
+      "zh": "允许新的 HTTP 配对"
+     }
+    },
+    {
+     "name": "limb_awaiting_approval",
+     "en": "◐ haven:{label} (awaiting approval…)",
+     "comment": "Haven Limb Popover",
+     "args": [
+      "{label}"
+     ],
+     "t": {
+      "ar": "◐ haven:{label} (بانتظار الموافقة…)",
+      "bn": "◐ haven:{label} (অনুমোদনের অপেক্ষায়…)",
+      "de": "◐ haven:{label} (wartet auf Freigabe…)",
+      "es": "◐ haven:{label} (esperando aprobación…)",
+      "fr": "◐ haven:{label} (en attente d'approbation…)",
+      "hi": "◐ haven:{label} (स्वीकृति की प्रतीक्षा…)",
+      "ja": "◐ haven:{label} (承認待ち…)",
+      "ko": "◐ haven:{label} (승인 대기 중…)",
+      "pt": "◐ haven:{label} (aguardando aprovação…)",
+      "ru": "◐ haven:{label} (ожидание подтверждения…)",
+      "zh": "◐ haven:{label}（等待批准…）"
+     }
+    },
+    {
+     "name": "limb_btn_handoff",
+     "en": "Handoff Active Session (Ctrl+Shift+H)",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "تسليم الجلسة النشطة (Ctrl+Shift+H)",
+      "bn": "সক্রিয় সেশন হস্তান্তর (Ctrl+Shift+H)",
+      "de": "Aktive Sitzung übergeben (Ctrl+Shift+H)",
+      "es": "Transferir sesión activa (Ctrl+Shift+H)",
+      "fr": "Transférer la session active (Ctrl+Shift+H)",
+      "hi": "सक्रिय सत्र सौंपें (Ctrl+Shift+H)",
+      "ja": "アクティブセッションを渡す (Ctrl+Shift+H)",
+      "ko": "현재 세션 전달 (Ctrl+Shift+H)",
+      "pt": "Transferir sessão ativa (Ctrl+Shift+H)",
+      "ru": "Передать активную сессию (Ctrl+Shift+H)",
+      "zh": "移交当前会话 (Ctrl+Shift+H)"
+     }
+    },
+    {
+     "name": "limb_btn_pair",
+     "en": "Pair Haven Device…",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "إقران جهاز Haven…",
+      "bn": "Haven ডিভাইস পেয়ার করুন…",
+      "de": "Haven-Gerät koppeln…",
+      "es": "Emparejar dispositivo Haven…",
+      "fr": "Associer un appareil Haven…",
+      "hi": "Haven डिवाइस पेयर करें…",
+      "ja": "Haven デバイスをペアリング…",
+      "ko": "Haven 기기 페어링…",
+      "pt": "Parear dispositivo Haven…",
+      "ru": "Связать устройство Haven…",
+      "zh": "配对 Haven 设备…"
+     }
+    },
+    {
+     "name": "limb_btn_present",
+     "en": "Present to Haven…",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "عرض على Haven…",
+      "bn": "Haven-এ পাঠান…",
+      "de": "An Haven senden…",
+      "es": "Presentar en Haven…",
+      "fr": "Envoyer vers Haven…",
+      "hi": "Haven पर भेजें…",
+      "ja": "Haven に送信…",
+      "ko": "Haven으로 보내기…",
+      "pt": "Enviar para o Haven…",
+      "ru": "Отправить в Haven…",
+      "zh": "推送到 Haven…"
+     }
+    },
+    {
+     "name": "limb_btn_totp",
+     "en": "Insert Haven TOTP Code (Ctrl+Shift+Y)",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "إدراج رمز Haven TOTP (Ctrl+Shift+Y)",
+      "bn": "Haven TOTP কোড বসান (Ctrl+Shift+Y)",
+      "de": "Haven-TOTP-Code einfügen (Ctrl+Shift+Y)",
+      "es": "Insertar código TOTP de Haven (Ctrl+Shift+Y)",
+      "fr": "Insérer un code TOTP Haven (Ctrl+Shift+Y)",
+      "hi": "Haven TOTP कोड डालें (Ctrl+Shift+Y)",
+      "ja": "Haven TOTP コードを入力 (Ctrl+Shift+Y)",
+      "ko": "Haven TOTP 코드 입력 (Ctrl+Shift+Y)",
+      "pt": "Inserir código TOTP do Haven (Ctrl+Shift+Y)",
+      "ru": "Вставить TOTP-код Haven (Ctrl+Shift+Y)",
+      "zh": "输入 Haven TOTP 验证码 (Ctrl+Shift+Y)"
+     }
+    },
+    {
+     "name": "limb_enroll_signer",
+     "en": "Enroll Consent Signer",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "تسجيل موقّع الموافقة",
+      "bn": "সম্মতি স্বাক্ষরকারী নিবন্ধন করুন",
+      "de": "Zustimmungs-Signierer registrieren",
+      "es": "Registrar firmante de consentimiento",
+      "fr": "Enrôler le signataire d'accord",
+      "hi": "सहमति साइनर नामांकित करें",
+      "ja": "承認署名者を登録",
+      "ko": "승인 서명자 등록",
+      "pt": "Registrar assinante de consentimento",
+      "ru": "Зарегистрировать подписант",
+      "zh": "注册确认签名端"
+     }
+    },
+    {
+     "name": "limb_heading",
+     "en": "Paired Devices",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "الأجهزة المقترنة",
+      "bn": "পেয়ার করা ডিভাইস",
+      "de": "Gekoppelte Geräte",
+      "es": "Dispositivos emparejados",
+      "fr": "Appareils associés",
+      "hi": "पेयर किए गए डिवाइस",
+      "ja": "ペアリング済みデバイス",
+      "ko": "페어링된 기기",
+      "pt": "Dispositivos pareados",
+      "ru": "Связанные устройства",
+      "zh": "已配对设备"
+     }
+    },
+    {
+     "name": "limb_no_peers",
+     "en": "No paired peers.",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "لا توجد أجهزة مقترنة.",
+      "bn": "কোনো যুক্ত পিয়ার নেই।",
+      "de": "Keine gekoppelten Peers.",
+      "es": "No hay pares emparejados.",
+      "fr": "Aucun pair appairé.",
+      "hi": "कोई पेयर्ड पीयर नहीं।",
+      "ja": "ペアリング済みピアはありません。",
+      "ko": "페어링된 피어가 없습니다.",
+      "pt": "Nenhum par pareado.",
+      "ru": "Нет сопряжённых пиров.",
+      "zh": "暂无已配对节点。"
+     }
+    },
+    {
+     "name": "limb_rate_limited",
+     "en": "  Outbound notifications rate-limited: {count}",
+     "comment": "Haven Limb Popover",
+     "args": [
+      "{count}"
+     ],
+     "t": {
+      "ar": "  تم تقييد معدل الإشعارات الصادرة: {count}",
+      "bn": "  আউটবাউন্ড বিজ্ঞপ্তি সীমাবদ্ধ: {count}",
+      "de": "  Ausgehende Benachrichtigungen gedrosselt: {count}",
+      "es": "  Notificaciones salientes limitadas: {count}",
+      "fr": "  Notifications sortantes limitées : {count}",
+      "hi": "  आउटबाउंड सूचनाएँ सीमित: {count}",
+      "ja": "  送信通知のレート制限: {count}",
+      "ko": "  발신 알림 속도 제한됨: {count}",
+      "pt": "  Notificações de saída limitadas: {count}",
+      "ru": "  Исходящие уведомления ограничены: {count}",
+      "zh": "  出站通知已限流：{count}"
+     }
+    },
+    {
+     "name": "limb_reenroll_signer",
+     "en": "Re-enroll Signer",
+     "comment": "Haven Limb Popover",
+     "args": [],
+     "t": {
+      "ar": "إعادة تسجيل الموقّع",
+      "bn": "স্বাক্ষরকারী পুনরায় নিবন্ধন করুন",
+      "de": "Signierer neu registrieren",
+      "es": "Volver a registrar firmante",
+      "fr": "Ré-enrôler le signataire",
+      "hi": "साइनर पुनः नामांकित करें",
+      "ja": "署名者を再登録",
+      "ko": "서명자 재등록",
+      "pt": "Re-registrar assinante",
+      "ru": "Перерегистрировать подписант",
+      "zh": "重新注册签名端"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Pair Haven Dialog",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "pair_ca_cert_placeholder",
+     "en": "Path to Haven root CA .crt (HTTPS only)",
+     "comment": "Pair Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "مسار شهادة جذر Haven (.crt لـ HTTPS فقط)",
+      "bn": "Haven রুট CA .crt ফাইল পথ (শুধু HTTPS)",
+      "de": "Pfad zur Haven-Root-CA .crt (nur HTTPS)",
+      "es": "Ruta al .crt de la CA raíz de Haven (solo HTTPS)",
+      "fr": "Chemin du .crt CA racine Haven (HTTPS uniquement)",
+      "hi": "Haven रूट CA .crt का पथ (केवल HTTPS)",
+      "ja": "Haven ルート CA .crt のパス（HTTPS のみ）",
+      "ko": "Haven 루트 CA .crt 경로(HTTPS 전용)",
+      "pt": "Caminho do .crt da CA raiz do Haven (somente HTTPS)",
+      "ru": "Путь к корневому CA .crt Haven (только HTTPS)",
+      "zh": "Haven 根 CA .crt 路径（仅 HTTPS）"
+     }
+    },
+    {
+     "name": "pair_dialog_title",
+     "en": "Pair Haven Device",
+     "comment": "Pair Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "إقران جهاز Haven",
+      "bn": "Haven ডিভাইস পেয়ার করুন",
+      "de": "Haven-Gerät koppeln",
+      "es": "Emparejar dispositivo Haven",
+      "fr": "Associer un appareil Haven",
+      "hi": "Haven डिवाइस पेयर करें",
+      "ja": "Haven デバイスをペアリング",
+      "ko": "Haven 기기 페어링",
+      "pt": "Parear dispositivo Haven",
+      "ru": "Связать устройство Haven",
+      "zh": "配对 Haven 设备"
+     }
+    },
+    {
+     "name": "pair_enroll_signer",
+     "en": "Enroll consent signer after pairing",
+     "comment": "Pair Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "تسجيل موقّع الموافقة بعد الاقتران",
+      "bn": "পেয়ারিংয়ের পর সম্মতি স্বাক্ষরকারী নিবন্ধন করুন",
+      "de": "Zustimmungs-Signierer nach Kopplung registrieren",
+      "es": "Registrar firmante de consentimiento tras emparejar",
+      "fr": "Enrôler le signataire d'accord après appairage",
+      "hi": "पेयरिंग के बाद सहमति साइनर नामांकित करें",
+      "ja": "ペアリング後に承認署名者を登録",
+      "ko": "페어링 후 승인 서명자 등록",
+      "pt": "Registrar assinante de consentimento após parear",
+      "ru": "Зарегистрировать подписант после сопряжения",
+      "zh": "配对后注册确认签名端"
+     }
+    },
+    {
+     "name": "pair_field_ca_cert",
+     "en": "CA Certificate (optional)",
+     "comment": "Pair Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "شهادة CA (اختياري)",
+      "bn": "CA সার্টিফিকেট (ঐচ্ছিক)",
+      "de": "CA-Zertifikat (optional)",
+      "es": "Certificado CA (opcional)",
+      "fr": "Certificat CA (optionnel)",
+      "hi": "CA प्रमाणपत्र (वैकल्पिक)",
+      "ja": "CA 証明書（任意）",
+      "ko": "CA 인증서(선택)",
+      "pt": "Certificado CA (opcional)",
+      "ru": "Сертификат CA (необязательно)",
+      "zh": "CA 证书（可选）"
+     }
+    },
+    {
+     "name": "pair_field_label",
+     "en": "Label",
+     "comment": "Pair Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "التسمية",
+      "bn": "লেবেল",
+      "de": "Bezeichnung",
+      "es": "Etiqueta",
+      "fr": "Libellé",
+      "hi": "लेबल",
+      "ja": "ラベル",
+      "ko": "레이블",
+      "pt": "Rótulo",
+      "ru": "Метка",
+      "zh": "名称"
+     }
+    },
+    {
+     "name": "pair_field_token",
+     "en": "Bearer Token (optional)",
+     "comment": "Pair Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "رمز Bearer (اختياري)",
+      "bn": "Bearer টোকেন (ঐচ্ছিক)",
+      "de": "Bearer-Token (optional)",
+      "es": "Token Bearer (opcional)",
+      "fr": "Jeton Bearer (facultatif)",
+      "hi": "Bearer टोकन (वैकल्पिक)",
+      "ja": "Bearer トークン（任意）",
+      "ko": "Bearer 토큰(선택)",
+      "pt": "Token Bearer (opcional)",
+      "ru": "Bearer-токен (необязательно)",
+      "zh": "Bearer 令牌（可选）"
+     }
+    },
+    {
+     "name": "pair_field_url",
+     "en": "Haven MCP URL",
+     "comment": "Pair Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "رابط Haven MCP",
+      "bn": "Haven MCP URL",
+      "de": "Haven-MCP-URL",
+      "es": "URL MCP de Haven",
+      "fr": "URL MCP Haven",
+      "hi": "Haven MCP URL",
+      "ja": "Haven MCP URL",
+      "ko": "Haven MCP URL",
+      "pt": "URL MCP do Haven",
+      "ru": "URL Haven MCP",
+      "zh": "Haven MCP 地址"
+     }
+    },
+    {
+     "name": "pair_hint",
+     "en": "In Haven: Settings → AI agent (MCP) → Copy tunnel MCP URL, or enable MCP over SSH profile for http://127.0.0.1:8730/mcp.",
+     "comment": "Pair Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "في Haven: الإعدادات ← وكيل الذكاء الاصطناعي (MCP) ← نسخ رابط MCP للنفق، أو تفعيل MCP عبر ملف SSH لاستخدام http://127.0.0.1:8730/mcp.",
+      "bn": "Haven-এ: Settings → AI agent (MCP) → Copy tunnel MCP URL, অথবা http://127.0.0.1:8730/mcp-এর জন্য MCP over SSH profile চালু করুন।",
+      "de": "In Haven: Einstellungen → KI-Agent (MCP) → Tunnel-MCP-URL kopieren oder MCP über SSH-Profil für http://127.0.0.1:8730/mcp aktivieren.",
+      "es": "En Haven: Ajustes → Agente IA (MCP) → Copiar URL MCP del túnel, o activar MCP sobre perfil SSH para http://127.0.0.1:8730/mcp.",
+      "fr": "Dans Haven : Paramètres → Agent IA (MCP) → Copier l'URL MCP du tunnel, ou activer MCP via profil SSH pour http://127.0.0.1:8730/mcp.",
+      "hi": "Haven में: Settings → AI agent (MCP) → Copy tunnel MCP URL, या http://127.0.0.1:8730/mcp के लिए MCP over SSH profile चालू करें।",
+      "ja": "Haven 側: 設定 → AI エージェント (MCP) → トンネル MCP URL をコピー、または SSH 経由 MCP を有効にして http://127.0.0.1:8730/mcp を使用してください。",
+      "ko": "Haven: 설정 → AI 에이전트(MCP) → 터널 MCP URL 복사, 또는 SSH 프로필을 통한 MCP 활성화 후 http://127.0.0.1:8730/mcp 사용.",
+      "pt": "No Haven: Configurações → Agente de IA (MCP) → Copiar URL MCP do túnel, ou ativar MCP via perfil SSH para http://127.0.0.1:8730/mcp.",
+      "ru": "В Haven: Настройки → ИИ-агент (MCP) → Копировать URL MCP туннеля или включите MCP через профиль SSH для http://127.0.0.1:8730/mcp.",
+      "zh": "在 Haven 中：设置 → AI 代理 (MCP) → 复制隧道 MCP URL，或启用通过 SSH 配置转发 MCP 以使用 http://127.0.0.1:8730/mcp。"
+     }
+    },
+    {
+     "name": "pair_token_placeholder",
+     "en": "Leave empty for interactive tap-to-pair",
+     "comment": "Pair Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "اتركه فارغاً للاقتران التفاعلي بلمسة",
+      "bn": "ইন্টারঅ্যাক্টিভ পেয়ারিংয়ের জন্য খালি রাখুন",
+      "de": "Für interaktives Tippen-zum-Koppeln leer lassen",
+      "es": "Dejar vacío para emparejar con un toque",
+      "fr": "Laisser vide pour l'appairage interactif",
+      "hi": "इंटरैक्टिव टैप-टू-पेयर के लिए खाली छोड़ें",
+      "ja": "空欄にすると対話式タップペアリングを使用",
+      "ko": "대화형 탭 페어링을 사용하려면 비워 두세요",
+      "pt": "Deixe em branco para pareamento interativo",
+      "ru": "Оставьте пустым для интерактивного сопряжения",
+      "zh": "留空以启用交互式点按配对"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Present to Haven Dialog",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "present_caption_placeholder",
+     "en": "Optional caption",
+     "comment": "Present to Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "تسمية توضيحية اختيارية",
+      "bn": "ঐচ্ছিক ক্যাপশন",
+      "de": "Optionale Bildunterschrift",
+      "es": "Leyenda opcional",
+      "fr": "Légende facultative",
+      "hi": "वैकल्पिक कैप्शन",
+      "ja": "キャプション（任意）",
+      "ko": "캡션(선택)",
+      "pt": "Legenda opcional",
+      "ru": "Подпись (необязательно)",
+      "zh": "可选说明文字"
+     }
+    },
+    {
+     "name": "present_dialog_title",
+     "en": "Present to Haven",
+     "comment": "Present to Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "عرض على Haven",
+      "bn": "Haven-এ পাঠান",
+      "de": "An Haven senden",
+      "es": "Presentar en Haven",
+      "fr": "Envoyer vers Haven",
+      "hi": "Haven पर भेजें",
+      "ja": "Haven に送信",
+      "ko": "Haven으로 보내기",
+      "pt": "Enviar para o Haven",
+      "ru": "Отправить в Haven",
+      "zh": "推送到 Haven"
+     }
+    },
+    {
+     "name": "present_mode_clipboard",
+     "en": "Clipboard Text",
+     "comment": "Present to Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "نص الحافظة",
+      "bn": "ক্লিপবোর্ড টেক্সট",
+      "de": "Zwischenablage-Text",
+      "es": "Texto del portapapeles",
+      "fr": "Texte du presse-papiers",
+      "hi": "क्लिपबोर्ड टेक्स्ट",
+      "ja": "クリップボードテキスト",
+      "ko": "클립보드 텍스트",
+      "pt": "Texto da área de transferência",
+      "ru": "Текст буфера обмена",
+      "zh": "剪贴板文本"
+     }
+    },
+    {
+     "name": "present_mode_target",
+     "en": "URL or File Path (Media / Web / PDF)",
+     "comment": "Present to Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "رابط أو مسار ملف (وسائط / ويب / PDF)",
+      "bn": "URL বা ফাইল পাথ (মিডিয়া / ওয়েব / PDF)",
+      "de": "URL oder Dateipfad (Medien / Web / PDF)",
+      "es": "URL o ruta de archivo (Medios / Web / PDF)",
+      "fr": "URL ou chemin de fichier (Média / Web / PDF)",
+      "hi": "URL या फ़ाइल पथ (मीडिया / वेब / PDF)",
+      "ja": "URL またはファイルパス（メディア / Web / PDF）",
+      "ko": "URL 또는 파일 경로(미디어 / 웹 / PDF)",
+      "pt": "URL ou caminho de arquivo (Mídia / Web / PDF)",
+      "ru": "URL или путь к файлу (Медиа / Веб / PDF)",
+      "zh": "URL 或文件路径（媒体 / 网页 / PDF）"
+     }
+    },
+    {
+     "name": "present_target_placeholder",
+     "en": "https://example.com, /abs/path/chart.png, or text to copy",
+     "comment": "Present to Haven Dialog",
+     "args": [],
+     "t": {
+      "ar": "https://example.com أو /abs/path/chart.png أو نص للنسخ",
+      "bn": "https://example.com, /abs/path/chart.png, অথবা কপি করার টেক্সট",
+      "de": "https://example.com, /abs/path/chart.png oder Text zum Kopieren",
+      "es": "https://example.com, /abs/path/chart.png o texto para copiar",
+      "fr": "https://example.com, /abs/path/chart.png ou texte à copier",
+      "hi": "https://example.com, /abs/path/chart.png या कॉपी करने हेतु टेक्स्ट",
+      "ja": "https://example.com、/abs/path/chart.png、またはコピーするテキスト",
+      "ko": "https://example.com, /abs/path/chart.png 또는 복사할 텍스트",
+      "pt": "https://example.com, /abs/path/chart.png ou texto para copiar",
+      "ru": "https://example.com, /abs/path/chart.png или текст для копирования",
+      "zh": "https://example.com、/abs/path/chart.png 或要复制的文本"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Haven TOTP Dialog",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "totp_dialog_prompt",
+     "en": "Select an authenticator secret on Haven to type into the active pane:",
+     "comment": "Haven TOTP Dialog",
+     "args": [],
+     "t": {
+      "ar": "اختر رمز مصادقة على Haven لكتابته في اللوحة النشطة:",
+      "bn": "সক্রিয় পেনে টাইপ করতে Haven থেকে একটি অথেন্টিকেটর সিক্রেট বেছে নিন:",
+      "de": "Authenticator-Eintrag auf Haven auswählen, der in den aktiven Bereich getippt wird:",
+      "es": "Selecciona un secreto de autenticación en Haven para escribirlo en el panel activo:",
+      "fr": "Sélectionnez un secret d'authentification sur Haven à saisir dans le volet actif :",
+      "hi": "सक्रिय पैन में टाइप करने के लिए Haven पर एक प्रमाणक चुनें:",
+      "ja": "アクティブペインに入力する Haven の認証シークレットを選択してください:",
+      "ko": "현재 패널에 입력할 Haven 인증 시크릿을 선택하세요:",
+      "pt": "Selecione um segredo autenticador no Haven para digitar no painel ativo:",
+      "ru": "Выберите секрет аутентификатора в Haven для ввода в активную панель:",
+      "zh": "选择一个 Haven 验证器密钥以输入到当前窗格："
+     }
+    },
+    {
+     "name": "totp_dialog_title",
+     "en": "Insert Haven TOTP Code",
+     "comment": "Haven TOTP Dialog",
+     "args": [],
+     "t": {
+      "ar": "إدراج رمز Haven TOTP",
+      "bn": "Haven TOTP কোড বসান",
+      "de": "Haven-TOTP-Code einfügen",
+      "es": "Insertar código TOTP de Haven",
+      "fr": "Insérer un code TOTP Haven",
+      "hi": "Haven TOTP कोड डालें",
+      "ja": "Haven TOTP コードを入力",
+      "ko": "Haven TOTP 코드 입력",
+      "pt": "Inserir código TOTP do Haven",
+      "ru": "Вставить TOTP-код Haven",
+      "zh": "输入 Haven TOTP 验证码"
+     }
+    }
+   ]
+  },
+  {
+   "module": "Common Buttons",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "common_cancel",
+     "en": "Cancel",
+     "comment": "Common Buttons",
+     "args": [],
+     "t": {
+      "ar": "إلغاء",
+      "bn": "বাতিল",
+      "de": "Abbrechen",
+      "es": "Cancelar",
+      "fr": "Annuler",
+      "hi": "रद्द करें",
+      "ja": "キャンセル",
+      "ko": "취소",
+      "pt": "Cancelar",
+      "ru": "Отмена",
+      "zh": "取消"
+     }
+    },
+    {
+     "name": "common_deny",
+     "en": "Deny",
+     "comment": "Common Buttons",
+     "args": [],
+     "t": {
+      "ar": "رفض",
+      "bn": "অস্বীকার করুন",
+      "de": "Ablehnen",
+      "es": "Denegar",
+      "fr": "Refuser",
+      "hi": "अस्वीकार करें",
+      "ja": "拒否",
+      "ko": "거부",
+      "pt": "Negar",
+      "ru": "Отклонить",
+      "zh": "拒绝"
+     }
+    },
+    {
+     "name": "common_ok",
+     "en": "OK",
+     "comment": "Common Buttons",
+     "args": [],
+     "t": {
+      "ar": "موافق",
+      "bn": "ঠিক আছে",
+      "de": "OK",
+      "es": "Aceptar",
+      "fr": "OK",
+      "hi": "ठीक है",
+      "ja": "OK",
+      "ko": "확인",
+      "pt": "OK",
+      "ru": "ОК",
+      "zh": "确定"
+     }
+    },
+    {
+     "name": "common_pair",
+     "en": "Pair",
+     "comment": "Common Buttons",
+     "args": [],
+     "t": {
+      "ar": "اقتران",
+      "bn": "যুক্ত করুন",
+      "de": "Koppeln",
+      "es": "Emparejar",
+      "fr": "Appairer",
+      "hi": "पेयर करें",
+      "ja": "ペアリング",
+      "ko": "페어링",
+      "pt": "Parear",
+      "ru": "Сопрячь",
+      "zh": "配对"
+     }
+    },
+    {
+     "name": "common_refresh",
+     "en": "Refresh",
+     "comment": "Common Buttons",
+     "args": [],
+     "t": {
+      "ar": "تحديث",
+      "bn": "রিফ্রেশ করুন",
+      "de": "Aktualisieren",
+      "es": "Actualizar",
+      "fr": "Actualiser",
+      "hi": "ताज़ा करें",
+      "ja": "更新",
+      "ko": "새로고침",
+      "pt": "Atualizar",
+      "ru": "Обновить",
+      "zh": "刷新"
+     }
+    },
+    {
+     "name": "common_revoke",
+     "en": "Revoke",
+     "comment": "Common Buttons",
+     "args": [],
+     "t": {
+      "ar": "إلغاء",
+      "bn": "প্রত্যাহার করুন",
+      "de": "Widerrufen",
+      "es": "Revocar",
+      "fr": "Révoquer",
+      "hi": "निरस्त करें",
+      "ja": "取り消す",
+      "ko": "해제",
+      "pt": "Revogar",
+      "ru": "Отозвать",
+      "zh": "撤销"
+     }
+    },
+    {
+     "name": "common_save",
+     "en": "Save",
+     "comment": "Common Buttons",
+     "args": [],
+     "t": {
+      "ar": "حفظ",
+      "bn": "সংরক্ষণ করুন",
+      "de": "Speichern",
+      "es": "Guardar",
+      "fr": "Enregistrer",
+      "hi": "सहेजें",
+      "ja": "保存",
+      "ko": "저장",
+      "pt": "Salvar",
+      "ru": "Сохранить",
+      "zh": "保存"
+     }
+    }
+   ]
+  }
+ ]
+}

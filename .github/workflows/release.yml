@@ -27,7 +27,7 @@ jobs:
         run: |
           set -eu
           pacman -Sy --noconfirm archlinux-keyring
-          pacman -Syu --noconfirm --needed git gtk4 rustup github-cli zstd
+          pacman -Syu --noconfirm --needed git glib-networking gtk4 rustup github-cli zstd
           rustup default stable
 
       - uses: actions/checkout@v7

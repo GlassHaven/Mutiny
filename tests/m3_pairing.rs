@@ -898,7 +898,7 @@ fn gtk_window_renders_pairing_bar_and_headerbar_limb_status_pill() {
         ui_win.is_limb_pill_visible(),
         "Limb Status Pill must appear once a peer is paired"
     );
-    assert_eq!(ui_win.limb_pill_label(), "● limb:haven-pixel");
+    assert_eq!(ui_win.limb_pill_label(), "● peer:haven-pixel");
 
     http.stop();
     ctrl.close_window(win_id);

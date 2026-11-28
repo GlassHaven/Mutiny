@@ -4,6 +4,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+echo "== i18n hardcoded UI string check =="
+./scripts/check-i18n-hardcoded.sh
+
+echo "== i18n locale coverage & placeholder check =="
+python3 scripts/check-i18n-coverage.py
+
+echo "== i18n translation export staleness check =="
+python3 scripts/i18n_export.py
+if [ -f docs/i18n/strings.json ] && git ls-files --error-unmatch docs/i18n/strings.json >/dev/null 2>&1; then
+  git diff --exit-code -- docs/i18n/strings.json
+fi
+
 echo "== cargo fmt --check =="
 cargo fmt --check
 

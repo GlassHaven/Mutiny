@@ -174,6 +174,19 @@ pub struct PendingInboundPairing {
     reply_tx: std::sync::mpsc::SyncSender<PairingOutcome>,
 }
 
+/// Snapshot of the active non-secret shared-session pairing offer detected on
+/// a local `tmux` server where an unpaired Haven instance is also attached.
+/// Never auto-pairs silently; the user must explicitly click Pair (and approve
+/// on Haven).
+type SharedBeaconRx = std::sync::mpsc::Receiver<Option<(String, String, String)>>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedPairOffer {
+    pub label: String,
+    pub url: String,
+    pub session_name: String,
+}
+
 pub struct AppController {
     pub workspace: RefCell<Workspace>,
     gtk_app: RefCell<Option<gtk4::Application>>,
@@ -188,6 +201,19 @@ pub struct AppController {
     peers_path: RefCell<PathBuf>,
     peer_store: RefCell<PeerStore>,
     inbound_peer_table: Arc<RwLock<InboundPeerTable>>,
+    inbound_access_policy: crate::http_mcp::InboundAccessPolicy,
+    cli_http_allowed_ips: RefCell<Vec<String>>,
+    cli_no_http_pair: Cell<bool>,
+    cli_haven_ca_cert: RefCell<Option<PathBuf>>,
+    haven_ca_cert_slot: Arc<RwLock<Option<PathBuf>>>,
+    /// Active `--http-bind` MCP endpoint URL advertised to shared local tmux sessions.
+    http_bind_url: RefCell<Option<String>>,
+    /// Active offer-only banner when an unpaired Haven advertises on a shared tmux session.
+    shared_pair_offer: RefCell<Option<SharedPairOffer>>,
+    dismissed_pair_offers: RefCell<HashSet<String>>,
+    last_shared_beacon_sync: Cell<Option<Instant>>,
+    shared_beacon_rx: RefCell<Option<SharedBeaconRx>>,
+    pairing_gate: RefCell<Option<crate::http_mcp::PairingGate>>,
     pairing_rx: RefCell<Option<std::sync::mpsc::Receiver<PairingRequest>>>,
     pending_pairing: RefCell<Option<PendingInboundPairing>>,
     next_pairing_id: Cell<u64>,
@@ -330,17 +356,23 @@ impl AppController {
             }
         };
         let poll_cfg = PeerPollConfig::default();
+        let ca_cert_slot = Arc::new(RwLock::new(resolved.haven_ca_cert.clone()));
         let initial_shade_state = (resolved.inbound_shade_allowlist.clone(), false);
         let initial_client = if initial_peers.outbound_peers.is_empty() {
             None
         } else {
-            let client = HavenPeerClientHandle::spawn(
+            let client = HavenPeerClientHandle::spawn_with_ca_cert(
                 initial_peers.outbound_peers.clone(),
                 poll_cfg.clone(),
+                Arc::clone(&ca_cert_slot),
             );
             client.set_shade_poll_state(initial_shade_state.0.clone(), initial_shade_state.1);
             Some(client)
         };
+        crate::i18n::set_language_pref(&resolved.language);
+        let initial_allowlist =
+            crate::http_mcp::IpAllowlist::parse_many(&resolved.http_allowed_ips)
+                .unwrap_or_else(|_| crate::http_mcp::IpAllowlist::allow_all());
         Rc::new(Self {
             workspace: RefCell::new(Workspace::new()),
             gtk_app: RefCell::new(None),
@@ -352,6 +384,17 @@ impl AppController {
             peers_path: RefCell::new(default_peers_path),
             peer_store: RefCell::new(initial_peers),
             inbound_peer_table: Arc::new(RwLock::new(InboundPeerTable::new())),
+            inbound_access_policy: crate::http_mcp::InboundAccessPolicy::new(initial_allowlist),
+            cli_http_allowed_ips: RefCell::new(Vec::new()),
+            cli_no_http_pair: Cell::new(false),
+            cli_haven_ca_cert: RefCell::new(None),
+            haven_ca_cert_slot: ca_cert_slot,
+            http_bind_url: RefCell::new(None),
+            shared_pair_offer: RefCell::new(None),
+            dismissed_pair_offers: RefCell::new(HashSet::new()),
+            last_shared_beacon_sync: Cell::new(None),
+            shared_beacon_rx: RefCell::new(None),
+            pairing_gate: RefCell::new(None),
             pairing_rx: RefCell::new(None),
             pending_pairing: RefCell::new(None),
             next_pairing_id: Cell::new(1),
@@ -636,16 +679,18 @@ impl AppController {
             return false;
         }
         *self.config.borrow_mut() = resolved;
+        self.sync_inbound_http_security_from_config();
         self.sync_shade_poll_state();
         self.apply_config_to_views();
         true
     }
 
     fn apply_config_to_views(self: &Rc<Self>) {
-        let (bg, fg) = {
+        let (bg, fg, lang) = {
             let cfg = self.config.borrow();
-            (cfg.background, cfg.foreground)
+            (cfg.background, cfg.foreground, cfg.language.clone())
         };
+        crate::i18n::set_language_pref(&lang);
         // Collect first: a temporary borrow in the `for` expression lives for
         // the whole loop, so borrowing mutably inside it would panic.
         let pane_ids = self.workspace.borrow().pane_ids();
@@ -738,6 +783,271 @@ impl AppController {
         Arc::clone(&self.inbound_peer_table)
     }
 
+    pub fn inbound_access_policy(&self) -> crate::http_mcp::InboundAccessPolicy {
+        self.inbound_access_policy.clone()
+    }
+
+    pub fn set_cli_http_security(&self, no_http_pair: bool, allowed_ips: Vec<String>) {
+        self.cli_no_http_pair.set(no_http_pair);
+        *self.cli_http_allowed_ips.borrow_mut() = allowed_ips;
+        self.sync_inbound_http_security_from_config();
+    }
+
+    pub fn set_cli_haven_ca_cert(&self, ca_cert: Option<PathBuf>) {
+        *self.cli_haven_ca_cert.borrow_mut() = ca_cert;
+        self.sync_inbound_http_security_from_config();
+    }
+
+    pub fn current_haven_ca_cert(&self) -> Option<PathBuf> {
+        self.cli_haven_ca_cert
+            .borrow()
+            .clone()
+            .or_else(|| self.config.borrow().haven_ca_cert.clone())
+    }
+
+    pub fn attach_pairing_gate(&self, gate: crate::http_mcp::PairingGate) {
+        let allow = !self.cli_no_http_pair.get() && self.config.borrow().allow_http_pairing;
+        gate.set_enabled(allow);
+        *self.pairing_gate.borrow_mut() = Some(gate);
+    }
+
+    pub fn is_http_pairing_enabled(&self) -> Option<bool> {
+        self.pairing_gate.borrow().as_ref().map(|g| g.is_enabled())
+    }
+
+    pub fn set_http_pairing_enabled(&self, enabled: bool) {
+        if let Some(gate) = self.pairing_gate.borrow().as_ref() {
+            gate.set_enabled(enabled);
+        }
+    }
+
+    pub fn set_http_bind_addr(&self, addr: std::net::SocketAddr) {
+        let host = match addr.ip() {
+            std::net::IpAddr::V4(v4) => v4.to_string(),
+            std::net::IpAddr::V6(v6) => format!("[{v6}]"),
+        };
+        *self.http_bind_url.borrow_mut() = Some(format!("http://{host}:{}/mcp", addr.port()));
+    }
+
+    pub fn active_shared_pair_offer(&self) -> Option<SharedPairOffer> {
+        self.shared_pair_offer.borrow().clone()
+    }
+
+    /// Evaluate a non-secret Haven beacon observed on a shared tmux session.
+    /// Returns `true` if a new offer was surfaced. Never auto-pairs silently.
+    pub fn evaluate_shared_haven_beacon(&self, url: &str, label: &str, session_name: &str) -> bool {
+        let allow_lan = self.peer_poll_config.borrow().allow_lan;
+        if crate::peer_client::parse_and_validate_peer_url(url, allow_lan).is_err() {
+            return false;
+        }
+        let normalized = url.trim().to_owned();
+        if self.dismissed_pair_offers.borrow().contains(&normalized) {
+            return false;
+        }
+        if self.pairing_outbound_label.borrow().is_some() {
+            return false;
+        }
+        let clean_label = {
+            let s = crate::mux::sanitize_text(label, 64);
+            if s.is_empty() {
+                String::from("haven")
+            } else {
+                s
+            }
+        };
+        let already_paired = self.peer_store.borrow().outbound_peers.iter().any(|p| {
+            p.url.trim_end_matches('/') == normalized.trim_end_matches('/')
+                || p.label.eq_ignore_ascii_case(&clean_label)
+        });
+        if already_paired {
+            if self
+                .shared_pair_offer
+                .borrow()
+                .as_ref()
+                .is_some_and(|o| o.url == normalized)
+            {
+                *self.shared_pair_offer.borrow_mut() = None;
+            }
+            return false;
+        }
+        let offer = SharedPairOffer {
+            label: clean_label,
+            url: normalized,
+            session_name: crate::mux::sanitize_text(session_name, 64),
+        };
+        let mut slot = self.shared_pair_offer.borrow_mut();
+        if slot.as_ref() == Some(&offer) {
+            return false;
+        }
+        *slot = Some(offer);
+        true
+    }
+
+    /// User clicked Pair on the shared-session offer bar: launches the standard
+    /// interactive tap-to-pair handshake requiring explicit approval on Haven.
+    pub fn accept_shared_pair_offer(self: &Rc<Self>) -> Result<(), String> {
+        let offer = self
+            .shared_pair_offer
+            .borrow_mut()
+            .take()
+            .ok_or_else(|| String::from("no active shared-session pairing offer"))?;
+        self.dismissed_pair_offers
+            .borrow_mut()
+            .insert(offer.url.clone());
+        let res = self.begin_pair_haven(offer.label, offer.url, None, false, None);
+        self.refresh_all_chrome_bars();
+        res
+    }
+
+    pub fn dismiss_shared_pair_offer(&self) {
+        if let Some(offer) = self.shared_pair_offer.borrow_mut().take() {
+            self.dismissed_pair_offers.borrow_mut().insert(offer.url);
+        }
+        self.refresh_all_chrome_bars();
+    }
+
+    fn refresh_all_chrome_bars(&self) {
+        let wins: Vec<MutinyWindow> = self.ui_windows.borrow().values().cloned().collect();
+        for w in wins {
+            w.refresh_tab_strip_labels();
+        }
+    }
+
+    /// Periodically advertise Mutiny's non-secret `--http-bind` URL onto shared
+    /// local `tmux` sessions and check for an unpaired Haven's `@haven_mcp_url`
+    /// beacon without blocking the GTK main thread.
+    fn poll_shared_tmux_beacon(&self) {
+        let finished = {
+            let rx_ref = self.shared_beacon_rx.borrow();
+            rx_ref.as_ref().and_then(|rx| rx.try_recv().ok())
+        };
+        if let Some(result) = finished {
+            *self.shared_beacon_rx.borrow_mut() = None;
+            if let Some((url, label, session_name)) = result
+                && self.evaluate_shared_haven_beacon(&url, &label, &session_name)
+            {
+                self.refresh_all_chrome_bars();
+            }
+        }
+        if self.shared_beacon_rx.borrow().is_some() {
+            return;
+        }
+        let now = Instant::now();
+        if let Some(last) = self.last_shared_beacon_sync.get()
+            && now.duration_since(last) < Duration::from_secs(5)
+        {
+            return;
+        }
+        let local_tmux_session = {
+            let ws = self.workspace.borrow();
+            ws.pane_ids().into_iter().find_map(|pid| {
+                ws.pane(pid)
+                    .and_then(|e| e.mux_session())
+                    .filter(|m| m.kind == MuxKind::Tmux && m.host.is_none())
+                    .map(|m| m.name.clone())
+            })
+        };
+        let Some(session_name) = local_tmux_session else {
+            return;
+        };
+        self.last_shared_beacon_sync.set(Some(now));
+        let (tmux_program, tmux_socket) = {
+            let cfg = self.config.borrow();
+            (
+                cfg.sessions.tmux_program.clone(),
+                cfg.sessions.tmux_socket.clone(),
+            )
+        };
+        let advertise_url = if self.is_http_pairing_enabled().unwrap_or(false) {
+            self.http_bind_url.borrow().clone()
+        } else {
+            None
+        };
+        let advertise_label = crate::mux::local_hostname();
+        let (tx, rx) = std::sync::mpsc::channel();
+        *self.shared_beacon_rx.borrow_mut() = Some(rx);
+        std::thread::spawn(move || {
+            let build_cmd = || {
+                let mut cmd = std::process::Command::new(&tmux_program);
+                if let Some(ref sock) = tmux_socket {
+                    cmd.arg("-S").arg(sock);
+                }
+                cmd
+            };
+            if let Some(ref url) = advertise_url {
+                let _ = build_cmd()
+                    .args(["set-option", "-gq", "@mutiny_mcp_url", url])
+                    .output();
+                let _ = build_cmd()
+                    .args(["set-option", "-gq", "@mutiny_mcp_label", &advertise_label])
+                    .output();
+            }
+            let out = build_cmd()
+                .args([
+                    "display-message",
+                    "-p",
+                    crate::mux::TMUX_HAVEN_BEACON_FORMAT,
+                ])
+                .output();
+            let parsed = out.ok().and_then(|o| {
+                if !o.status.success() {
+                    return None;
+                }
+                let txt = String::from_utf8_lossy(&o.stdout);
+                crate::mux::parse_shared_peer_beacon(&txt).map(|(u, l)| (u, l, session_name))
+            });
+            let _ = tx.send(parsed);
+        });
+    }
+
+    pub fn cycle_tab(self: &Rc<Self>, win_id: WindowId, forward: bool) -> bool {
+        let switched = self
+            .workspace
+            .borrow_mut()
+            .cycle_tab(win_id, forward)
+            .is_some();
+        if switched {
+            self.sync_ui_window(win_id);
+        }
+        switched
+    }
+
+    pub fn select_tab_by_number(self: &Rc<Self>, win_id: WindowId, one_based: usize) -> bool {
+        let switched = self
+            .workspace
+            .borrow_mut()
+            .select_tab_by_number(win_id, one_based)
+            .is_some();
+        if switched {
+            self.sync_ui_window(win_id);
+        }
+        switched
+    }
+
+    fn sync_inbound_http_security_from_config(&self) {
+        let cli_ips = self.cli_http_allowed_ips.borrow();
+        let active_ips = if !cli_ips.is_empty() {
+            cli_ips.clone()
+        } else {
+            self.config.borrow().http_allowed_ips.clone()
+        };
+        if let Ok(list) = crate::http_mcp::IpAllowlist::parse_many(&active_ips) {
+            self.inbound_access_policy.set_allowlist(list);
+        }
+        if let Some(gate) = self.pairing_gate.borrow().as_ref() {
+            let allow = !self.cli_no_http_pair.get() && self.config.borrow().allow_http_pairing;
+            gate.set_enabled(allow);
+        }
+        let active_ca = self
+            .cli_haven_ca_cert
+            .borrow()
+            .clone()
+            .or_else(|| self.config.borrow().haven_ca_cert.clone());
+        if let Ok(mut g) = self.haven_ca_cert_slot.write() {
+            *g = active_ca;
+        }
+    }
+
     pub fn attach_pairing_receiver(&self, rx: std::sync::mpsc::Receiver<PairingRequest>) {
         *self.pairing_rx.borrow_mut() = Some(rx);
     }
@@ -819,7 +1129,11 @@ impl AppController {
                 prev.stop();
             }
             let cfg = self.peer_poll_config.borrow().clone();
-            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn(outbound, cfg));
+            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn_with_ca_cert(
+                outbound,
+                cfg,
+                Arc::clone(&self.haven_ca_cert_slot),
+            ));
             self.force_push_shade_poll_state();
         }
     }
@@ -831,7 +1145,11 @@ impl AppController {
             prev.stop();
         }
         if !outbound.is_empty() {
-            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn(outbound, cfg));
+            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn_with_ca_cert(
+                outbound,
+                cfg,
+                Arc::clone(&self.haven_ca_cert_slot),
+            ));
             self.force_push_shade_poll_state();
         }
     }
@@ -845,8 +1163,11 @@ impl AppController {
         }
         if !store.outbound_peers.is_empty() {
             let cfg = self.peer_poll_config.borrow().clone();
-            *self.peer_client.borrow_mut() =
-                Some(HavenPeerClientHandle::spawn(store.outbound_peers, cfg));
+            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn_with_ca_cert(
+                store.outbound_peers,
+                cfg,
+                Arc::clone(&self.haven_ca_cert_slot),
+            ));
             self.force_push_shade_poll_state();
         }
         Ok(())
@@ -1341,7 +1662,7 @@ impl AppController {
             }
             if listing.inbound.len() == 1 {
                 return Some((
-                    format!("● limb:{}", first.label),
+                    format!("● peer:{}", first.label),
                     format!(
                         "Inbound paired peer '{}' ({:?})",
                         first.label, first.consent_mode
@@ -1349,7 +1670,7 @@ impl AppController {
                 ));
             }
             return Some((
-                format!("● limbs:{}", listing.inbound.len()),
+                format!("● peers:{}", listing.inbound.len()),
                 format!("{} inbound paired peers", listing.inbound.len()),
             ));
         }
@@ -1388,7 +1709,11 @@ impl AppController {
         if self.peer_client.borrow().is_none() {
             let initial = self.peer_store.borrow().outbound_peers.clone();
             let cfg = self.peer_poll_config.borrow().clone();
-            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn(initial, cfg));
+            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn_with_ca_cert(
+                initial,
+                cfg,
+                Arc::clone(&self.haven_ca_cert_slot),
+            ));
             self.force_push_shade_poll_state();
         }
         let req_id = self.next_pair_req_id.get();
@@ -1436,7 +1761,11 @@ impl AppController {
         if self.peer_client.borrow().is_none() {
             let initial = self.peer_store.borrow().outbound_peers.clone();
             let cfg = self.peer_poll_config.borrow().clone();
-            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn(initial, cfg));
+            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn_with_ca_cert(
+                initial,
+                cfg,
+                Arc::clone(&self.haven_ca_cert_slot),
+            ));
             self.force_push_shade_poll_state();
         }
         let req_id = self.next_pair_req_id.get();
@@ -1855,7 +2184,11 @@ impl AppController {
         if self.peer_client.borrow().is_none() {
             let initial = self.peer_store.borrow().outbound_peers.clone();
             let cfg = self.peer_poll_config.borrow().clone();
-            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn(initial, cfg));
+            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn_with_ca_cert(
+                initial,
+                cfg,
+                Arc::clone(&self.haven_ca_cert_slot),
+            ));
             self.force_push_shade_poll_state();
         }
         self.peer_client
@@ -2120,7 +2453,11 @@ impl AppController {
         if self.peer_client.borrow().is_none() {
             let initial = self.peer_store.borrow().outbound_peers.clone();
             let cfg = self.peer_poll_config.borrow().clone();
-            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn(initial, cfg));
+            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn_with_ca_cert(
+                initial,
+                cfg,
+                Arc::clone(&self.haven_ca_cert_slot),
+            ));
             self.force_push_shade_poll_state();
         }
         let req_id = self.next_pair_req_id.get();
@@ -2195,7 +2532,11 @@ impl AppController {
         if self.peer_client.borrow().is_none() {
             let initial = self.peer_store.borrow().outbound_peers.clone();
             let cfg = self.peer_poll_config.borrow().clone();
-            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn(initial, cfg));
+            *self.peer_client.borrow_mut() = Some(HavenPeerClientHandle::spawn_with_ca_cert(
+                initial,
+                cfg,
+                Arc::clone(&self.haven_ca_cert_slot),
+            ));
             self.force_push_shade_poll_state();
         }
         let req_id = self.next_pair_req_id.get();
@@ -4102,6 +4443,7 @@ impl AppController {
     pub fn poll_once(self: &Rc<Self>) {
         self.reload_config_if_changed();
         self.sync_shade_poll_state();
+        self.poll_shared_tmux_beacon();
         let pane_ids = self.workspace.borrow().pane_ids();
         let mut panes_exited = Vec::new();
         let mut windows_needing_chrome_refresh = Vec::new();

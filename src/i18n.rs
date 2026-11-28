@@ -1,0 +1,317 @@
+//! Internationalisation (i18n) catalog and locale selection for Mutiny.
+//!
+//! Ships 12 languages matching Haven: English (`en`, source) plus Arabic (`ar`,
+//! RTL), Bengali (`bn`), German (`de`), Spanish (`es`), French (`fr`), Hindi
+//! (`hi`), Japanese (`ja`), Korean (`ko`), Portuguese (`pt`), Russian (`ru`),
+//! and Chinese Simplified (`zh`).
+//!
+//! Catalogs live in `locales/<code >.json` and are embedded at compile time so a
+//! standalone `cargo install` binary always carries every translation with zero
+//! extra runtime dependencies.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocaleInfo {
+    pub code: &'static str,
+    pub native_name: &'static str,
+    pub rtl: bool,
+}
+
+/// All 12 shipped locales in stable display order (English first, then
+/// alphabetical by ISO 639-1 code). Matches Haven's shipped locale set.
+pub const SUPPORTED_LOCALES: &[LocaleInfo] = &[
+    LocaleInfo {
+        code: "en",
+        native_name: "English",
+        rtl: false,
+    },
+    LocaleInfo {
+        code: "ar",
+        native_name: "Arabic · العربية",
+        rtl: true,
+    },
+    LocaleInfo {
+        code: "bn",
+        native_name: "Bengali · বাংলা",
+        rtl: false,
+    },
+    LocaleInfo {
+        code: "de",
+        native_name: "German · Deutsch",
+        rtl: false,
+    },
+    LocaleInfo {
+        code: "es",
+        native_name: "Spanish · Español",
+        rtl: false,
+    },
+    LocaleInfo {
+        code: "fr",
+        native_name: "French · Français",
+        rtl: false,
+    },
+    LocaleInfo {
+        code: "hi",
+        native_name: "Hindi · हिन्दी",
+        rtl: false,
+    },
+    LocaleInfo {
+        code: "ja",
+        native_name: "Japanese · 日本語",
+        rtl: false,
+    },
+    LocaleInfo {
+        code: "ko",
+        native_name: "Korean · 한국어",
+        rtl: false,
+    },
+    LocaleInfo {
+        code: "pt",
+        native_name: "Portuguese · Português",
+        rtl: false,
+    },
+    LocaleInfo {
+        code: "ru",
+        native_name: "Russian · Русский",
+        rtl: false,
+    },
+    LocaleInfo {
+        code: "zh",
+        native_name: "Chinese (Simplified) · 简体中文",
+        rtl: false,
+    },
+];
+
+const RAW_CATALOGS: [(&str, &str); 12] = [
+    ("en", include_str!("../locales/en.json")),
+    ("ar", include_str!("../locales/ar.json")),
+    ("bn", include_str!("../locales/bn.json")),
+    ("de", include_str!("../locales/de.json")),
+    ("es", include_str!("../locales/es.json")),
+    ("fr", include_str!("../locales/fr.json")),
+    ("hi", include_str!("../locales/hi.json")),
+    ("ja", include_str!("../locales/ja.json")),
+    ("ko", include_str!("../locales/ko.json")),
+    ("pt", include_str!("../locales/pt.json")),
+    ("ru", include_str!("../locales/ru.json")),
+    ("zh", include_str!("../locales/zh.json")),
+];
+
+struct CatalogStore {
+    /// Indexed by position in `SUPPORTED_LOCALES`.
+    tables: Vec<HashMap<String, String>>,
+}
+
+static STORE: OnceLock<CatalogStore> = OnceLock::new();
+/// Active locale index into `SUPPORTED_LOCALES` (0 = `"en"`).
+static ACTIVE_IDX: AtomicUsize = AtomicUsize::new(0);
+
+fn store() -> &'static CatalogStore {
+    STORE.get_or_init(|| {
+        let mut tables = Vec::with_capacity(RAW_CATALOGS.len());
+        for (code, raw) in RAW_CATALOGS {
+            let map: HashMap<String, String> = serde_json::from_str(raw)
+                .unwrap_or_else(|err| panic!("invalid locale catalog locales/{code}.json: {err}"));
+            tables.push(map);
+        }
+        CatalogStore { tables }
+    })
+}
+
+/// Normalize a POSIX/BCP-47 locale string (e.g. `zh_CN.UTF-8`, `pt-BR`,
+/// `ar_EG@latin`) into one of Mutiny's 12 supported locale codes.
+pub fn parse_locale_code(raw: &str) -> Option<&'static str> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let first = trimmed.split(':').next().unwrap_or(trimmed).trim();
+    let base = first
+        .split('.')
+        .next()
+        .unwrap_or(first)
+        .split('@')
+        .next()
+        .unwrap_or(first);
+    let lower = base.to_ascii_lowercase();
+    if lower == "c" || lower == "posix" {
+        return Some("en");
+    }
+    let lang = lower.split(['_', '-']).next().unwrap_or(lower.as_str());
+    SUPPORTED_LOCALES
+        .iter()
+        .find(|info| info.code == lang)
+        .map(|info| info.code)
+}
+
+/// Detect the system UI locale from standard Unix environment variables
+/// (`MUTINY_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE`), falling back
+/// to `"en"`.
+pub fn detect_system_locale() -> &'static str {
+    for var in ["MUTINY_LANG", "LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"] {
+        if let Ok(val) = std::env::var(var)
+            && !val.trim().is_empty()
+            && let Some(code) = parse_locale_code(&val)
+        {
+            return code;
+        }
+    }
+    "en"
+}
+
+fn index_of(code: &str) -> usize {
+    SUPPORTED_LOCALES
+        .iter()
+        .position(|info| info.code == code)
+        .unwrap_or(0)
+}
+
+/// Apply a language preference (`"auto"` or a locale code such as `"ja"`,
+/// `"ar"`, `"zh"`). Updates the active catalog and, when GTK is initialized,
+/// flips GTK's default widget direction for RTL locales (Arabic).
+pub fn set_language_pref(pref: &str) -> &'static str {
+    let trimmed = pref.trim();
+    let code = if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+        detect_system_locale()
+    } else {
+        parse_locale_code(trimmed).unwrap_or("en")
+    };
+    let idx = index_of(code);
+    ACTIVE_IDX.store(idx, Ordering::Relaxed);
+    if gtk4::is_initialized_main_thread() {
+        let dir = if SUPPORTED_LOCALES[idx].rtl {
+            gtk4::TextDirection::Rtl
+        } else {
+            gtk4::TextDirection::Ltr
+        };
+        gtk4::Widget::set_default_direction(dir);
+    }
+    SUPPORTED_LOCALES[idx].code
+}
+
+/// Currently active locale code (e.g. `"en"`, `"ja"`, `"ar"`).
+pub fn active_locale() -> &'static str {
+    SUPPORTED_LOCALES[ACTIVE_IDX.load(Ordering::Relaxed)].code
+}
+
+/// True when the active locale is right-to-left (Arabic).
+pub fn is_rtl() -> bool {
+    SUPPORTED_LOCALES[ACTIVE_IDX.load(Ordering::Relaxed)].rtl
+}
+
+/// Look up a translated UI string by key, falling back to English if absent.
+pub fn tr(key: &str) -> &'static str {
+    let s = store();
+    let idx = ACTIVE_IDX.load(Ordering::Relaxed);
+    if let Some(val) = s.tables.get(idx).and_then(|t| t.get(key)) {
+        return val.as_str();
+    }
+    if let Some(val) = s.tables[0].get(key) {
+        return val.as_str();
+    }
+    ""
+}
+
+/// Look up a translated template and substitute `{name}` placeholders.
+pub fn tr_fmt(key: &str, args: &[(&str, &str)]) -> String {
+    let mut out = tr(key).to_owned();
+    for (name, val) in args {
+        let token = format!("{{{name}}}");
+        out = out.replace(&token, val);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    fn extract_placeholders(text: &str) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        let bytes = text.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'{'
+                && let Some(end) = text[i + 1..].find('}')
+            {
+                let name = &text[i + 1..i + 1 + end];
+                if !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                {
+                    out.insert(name.to_owned());
+                    i += end + 2;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        out
+    }
+
+    #[test]
+    fn all_12_locales_have_complete_key_and_placeholder_parity() {
+        let s = store();
+        assert_eq!(s.tables.len(), SUPPORTED_LOCALES.len());
+        let en = &s.tables[0];
+        assert!(!en.is_empty(), "English catalog must not be empty");
+        for (idx, info) in SUPPORTED_LOCALES.iter().enumerate().skip(1) {
+            let tbl = &s.tables[idx];
+            for (k, en_val) in en {
+                let loc_val = tbl
+                    .get(k)
+                    .unwrap_or_else(|| panic!("locale '{}' is missing key '{}'", info.code, k));
+                assert!(
+                    !loc_val.trim().is_empty(),
+                    "locale '{}' has empty value for '{}'",
+                    info.code,
+                    k
+                );
+                assert_eq!(
+                    extract_placeholders(en_val),
+                    extract_placeholders(loc_val),
+                    "placeholder mismatch for key '{}' in locale '{}'",
+                    k,
+                    info.code
+                );
+            }
+            for k in tbl.keys() {
+                assert!(
+                    en.contains_key(k),
+                    "locale '{}' has extra unknown key '{}'",
+                    info.code,
+                    k
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn locale_parsing_and_switching_work_including_rtl() {
+        assert_eq!(parse_locale_code("en_US.UTF-8"), Some("en"));
+        assert_eq!(parse_locale_code("zh_CN.UTF-8"), Some("zh"));
+        assert_eq!(parse_locale_code("zh-Hans"), Some("zh"));
+        assert_eq!(parse_locale_code("pt_BR"), Some("pt"));
+        assert_eq!(parse_locale_code("ar_EG.UTF-8"), Some("ar"));
+        assert_eq!(parse_locale_code("C.UTF-8"), Some("en"));
+        assert_eq!(parse_locale_code("xx_YY"), None);
+
+        assert_eq!(set_language_pref("ar"), "ar");
+        assert!(is_rtl());
+        assert_ne!(tr("settings_title"), "Settings");
+
+        assert_eq!(set_language_pref("ja"), "ja");
+        assert!(!is_rtl());
+        assert_ne!(tr("settings_title"), "Settings");
+
+        let formatted = tr_fmt("bar_notice_label", &[("pane", "3"), ("message", "done")]);
+        assert!(formatted.contains('3') && formatted.contains("done"));
+
+        // Restore English for any subsequent tests in the same process.
+        assert_eq!(set_language_pref("en"), "en");
+        assert!(!is_rtl());
+        assert_eq!(tr("settings_title"), "Settings");
+    }
+}

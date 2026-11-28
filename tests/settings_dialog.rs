@@ -37,6 +37,7 @@ fn count_inputs(w: &gtk4::Widget) -> usize {
 
 #[test]
 fn settings_dialog_covers_every_key_and_saves_a_loadable_file() {
+    mutiny::i18n::set_language_pref("en");
     if gtk4::init().is_err() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
@@ -79,10 +80,10 @@ fn settings_dialog_covers_every_key_and_saves_a_loadable_file() {
         .find(|w| w.title().as_deref() == Some("Settings"))
         .expect("a dialog titled Settings");
 
-    // font 2 + colors 5 + palette 16 + geometry 6 + terminal 1 + sessions 14 + peer 3 + notifications 3
+    // ui 1 + font 2 + colors 5 + palette 16 + geometry 6 + terminal 1 + sessions 14 + peer 6 + notifications 3
     let inputs = count_inputs(dialog.upcast_ref::<gtk4::Widget>());
     assert!(
-        inputs >= 50,
+        inputs >= 54,
         "the dialog must expose every config key, found only {inputs} inputs"
     );
 

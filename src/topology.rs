@@ -824,6 +824,61 @@ impl Workspace {
         Some(next_pane)
     }
 
+    /// Browser-style tab cycling (`Ctrl+Tab` / `Ctrl+Shift+Tab`, `Ctrl+PageDown` / `Ctrl+PageUp`).
+    pub fn cycle_tab(&mut self, win_id: WindowId, forward: bool) -> Option<(TabId, PaneId)> {
+        let target = {
+            let win = self.window(win_id)?;
+            if win.tabs.len() <= 1 {
+                return None;
+            }
+            let pos = win
+                .tabs
+                .iter()
+                .position(|t| t.id == win.active_tab)
+                .unwrap_or(0);
+            let next_idx = if forward {
+                (pos + 1) % win.tabs.len()
+            } else {
+                (pos + win.tabs.len() - 1) % win.tabs.len()
+            };
+            let tab = &win.tabs[next_idx];
+            (tab.id, tab.active_pane)
+        };
+        let _ = self.focus_pane(target.1);
+        Some(target)
+    }
+
+    /// Browser-style `Alt+1..9` tab selection: `1..=8` jump to that 1-based tab
+    /// if present; `9` jumps to the last tab in the window.
+    pub fn select_tab_by_number(
+        &mut self,
+        win_id: WindowId,
+        one_based: usize,
+    ) -> Option<(TabId, PaneId)> {
+        if !(1..=9).contains(&one_based) {
+            return None;
+        }
+        let target = {
+            let win = self.window(win_id)?;
+            if win.tabs.is_empty() {
+                return None;
+            }
+            let idx = if one_based == 9 {
+                win.tabs.len() - 1
+            } else {
+                let i = one_based - 1;
+                if i >= win.tabs.len() {
+                    return None;
+                }
+                i
+            };
+            let tab = &win.tabs[idx];
+            (tab.id, tab.active_pane)
+        };
+        let _ = self.focus_pane(target.1);
+        Some(target)
+    }
+
     /// Jumps across windows, tabs, and splits to the next pane carrying an `AttentionReason`.
     pub fn focus_urgent_next(&mut self) -> Option<(WindowId, TabId, PaneId)> {
         let mut ordered = Vec::new();

@@ -77,6 +77,9 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
+            // Keep terminal grid strictly left-to-right even when the UI chrome
+            // switches to RTL for Arabic.
+            obj.set_direction(gtk4::TextDirection::Ltr);
             obj.set_focusable(true);
             obj.set_can_focus(true);
             obj.set_hexpand(true);

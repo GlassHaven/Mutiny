@@ -52,7 +52,15 @@ fn many_tabs_wrap_without_stretching_the_window() {
     let compact = window.toolbar_width();
     let labelled = {
         let probe = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
-        for text in ["+ Tab", "Split →", "Split ↓", "Detach ↗", "⌘ Palette", "?"] {
+        for text in [
+            "+ Tab",
+            "Split →",
+            "Split ↓",
+            "Detach ↗",
+            "⌘ Palette",
+            "?",
+            "☰ Menu",
+        ] {
             probe.append(&gtk4::Button::with_label(text));
         }
         let win = gtk4::Window::new();
@@ -260,6 +268,70 @@ fn many_tabs_wrap_without_stretching_the_window() {
             .0,
         two_line_btn_h,
         "re-enabling tab hostnames must restore two-line tab height"
+    );
+
+    // Browser-style tab cycling (Ctrl+Tab / Ctrl+Shift+Tab) and Alt+1..9 jumps.
+    let ordered_tabs: Vec<mutiny::topology::TabId> = ctrl
+        .workspace
+        .borrow()
+        .window(w)
+        .unwrap()
+        .tabs
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    assert!(
+        ordered_tabs.len() >= 10,
+        "expected >=10 tabs for Alt+1..9 check"
+    );
+    assert!(ctrl.select_tab_by_number(w, 1));
+    assert_eq!(
+        ctrl.workspace.borrow().window(w).unwrap().active_tab,
+        ordered_tabs[0]
+    );
+    assert!(ctrl.cycle_tab(w, true));
+    assert_eq!(
+        ctrl.workspace.borrow().window(w).unwrap().active_tab,
+        ordered_tabs[1]
+    );
+    assert!(ctrl.cycle_tab(w, false));
+    assert_eq!(
+        ctrl.workspace.borrow().window(w).unwrap().active_tab,
+        ordered_tabs[0]
+    );
+    // Wrap backward from tab 1 -> last tab.
+    assert!(ctrl.cycle_tab(w, false));
+    assert_eq!(
+        ctrl.workspace.borrow().window(w).unwrap().active_tab,
+        *ordered_tabs.last().unwrap()
+    );
+    // Alt+4 -> 4th tab (index 3), Alt+9 -> last tab.
+    assert!(ctrl.select_tab_by_number(w, 4));
+    assert_eq!(
+        ctrl.workspace.borrow().window(w).unwrap().active_tab,
+        ordered_tabs[3]
+    );
+    assert!(ctrl.select_tab_by_number(w, 9));
+    assert_eq!(
+        ctrl.workspace.borrow().window(w).unwrap().active_tab,
+        *ordered_tabs.last().unwrap()
+    );
+
+    // Shared-session pairing offer surfaces when unpaired, refuses public plaintext HTTP,
+    // and suppresses after dismiss.
+    assert!(
+        !ctrl.evaluate_shared_haven_beacon("http://8.8.8.8:8730/mcp", "public", "meta"),
+        "public plaintext HTTP beacon must be rejected"
+    );
+    assert!(ctrl.evaluate_shared_haven_beacon("http://127.0.0.1:8730/mcp", "CPH2655", "meta"));
+    let offer = ctrl.active_shared_pair_offer().expect("offer surfaced");
+    assert_eq!(offer.label, "CPH2655");
+    assert_eq!(offer.session_name, "meta");
+    ctrl.dismiss_shared_pair_offer();
+    assert!(ctrl.active_shared_pair_offer().is_none());
+    assert!(
+        !ctrl.evaluate_shared_haven_beacon("http://127.0.0.1:8730/mcp", "CPH2655", "meta"),
+        "dismissed URL must not re-prompt in the same session"
     );
 
     // Removing tabs must not leave the window stretched either.
