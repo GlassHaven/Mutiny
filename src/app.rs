@@ -331,6 +331,7 @@ pub struct AppController {
     peer_alerts: RefCell<VecDeque<PeerAlert>>,
     next_peer_alert_id: Cell<u64>,
     peer_shade_statuses: RefCell<HashMap<String, String>>,
+    notification_delivery_errors: RefCell<HashMap<String, String>>,
     last_pushed_shade_state: RefCell<(Vec<String>, bool)>,
     force_window_focused_for_test: Cell<Option<bool>>,
     next_peer_sock_seq: Cell<usize>,
@@ -512,6 +513,7 @@ impl AppController {
             peer_alerts: RefCell::new(VecDeque::new()),
             next_peer_alert_id: Cell::new(1),
             peer_shade_statuses: RefCell::new(HashMap::new()),
+            notification_delivery_errors: RefCell::new(HashMap::new()),
             last_pushed_shade_state: RefCell::new(initial_shade_state),
             force_window_focused_for_test: Cell::new(None),
             next_peer_sock_seq: Cell::new(1000),
@@ -1532,6 +1534,7 @@ impl AppController {
         let limiters = self.outbound_rate_limiters.borrow();
         let alerts = self.peer_alerts.borrow();
         let shade_statuses = self.peer_shade_statuses.borrow();
+        let notification_statuses = self.notification_delivery_errors.borrow();
         let mut telemetry = HashMap::with_capacity(store.outbound_peers.len());
         for p in &store.outbound_peers {
             let unread = alerts
@@ -1547,6 +1550,7 @@ impl AppController {
                         .unwrap_or(0),
                     unread_alert_count: unread,
                     shade_status: shade_statuses.get(&p.id).cloned(),
+                    notification_status: notification_statuses.get(&p.id).cloned(),
                 },
             );
         }
@@ -1643,9 +1647,24 @@ impl AppController {
                 .is_some_and(|wm| wm.active_tab == tab_id && wm.active_pane() == Some(pid))
     }
 
+    fn set_notification_delivery_error(&self, peer_id: &str, error: Option<String>) -> bool {
+        let mut map = self.notification_delivery_errors.borrow_mut();
+        match error {
+            Some(note) => {
+                let status = format!(
+                    "Notification delivery failed: {}",
+                    crate::mux::sanitize_text(&note, 160)
+                );
+                map.insert(peer_id.to_owned(), status.clone()).as_ref() != Some(&status)
+            }
+            None => map.remove(peer_id).is_some(),
+        }
+    }
+
     fn dispatch_outbound_notification(&self, event: &OutboundNotification) {
         let relay_mode = self.config.borrow().peer_relay_mode;
         let any_focused = self.any_window_focused();
+        let mut status_changed = false;
         self.notifier
             .borrow()
             .dispatch("mutiny", event, relay_mode, any_focused, |ev| {
@@ -1664,6 +1683,14 @@ impl AppController {
                 let now = Instant::now();
                 let client_guard = self.peer_client.borrow();
                 let Some(client) = client_guard.as_ref() else {
+                    for pid in connected_ids {
+                        if self.set_notification_delivery_error(
+                            &pid,
+                            Some(String::from("peer client unavailable")),
+                        ) {
+                            status_changed = true;
+                        }
+                    }
                     return;
                 };
                 let mut limiters = self.outbound_rate_limiters.borrow_mut();
@@ -1671,16 +1698,22 @@ impl AppController {
                     let bucket = limiters
                         .entry(pid.clone())
                         .or_insert_with(|| TokenBucket::haven_default(now));
-                    if bucket.try_acquire(now) {
-                        let _ = client.raise_notification(
-                            pid,
+                    if bucket.try_acquire(now)
+                        && let Err(err) = client.raise_notification(
+                            pid.clone(),
                             ev.title.clone(),
                             ev.body.clone(),
                             ev.priority.as_str().to_owned(),
-                        );
+                        )
+                        && self.set_notification_delivery_error(&pid, Some(err))
+                    {
+                        status_changed = true;
                     }
                 }
             });
+        if status_changed {
+            self.refresh_all_window_chromes();
+        }
     }
 
     pub fn pairing_outbound_label(&self) -> Option<String> {
@@ -1998,6 +2031,9 @@ impl AppController {
             self.limb_inventories.borrow_mut().remove(out_id);
             self.outbound_rate_limiters.borrow_mut().remove(out_id);
             self.peer_shade_statuses.borrow_mut().remove(out_id);
+            self.notification_delivery_errors
+                .borrow_mut()
+                .remove(out_id);
             self.remote_consent_prompts.borrow_mut().remove(out_id);
             self.haven_auth_prompts.borrow_mut().remove(out_id);
             self.in_flight_auth_answers.borrow_mut().remove(out_id);
@@ -6244,6 +6280,7 @@ impl AppController {
                                 rate_limited_count: 0,
                                 unread_alert_count: 0,
                                 shade_status: None,
+                                notification_status: None,
                                 status: status.clone(),
                             };
                             let previous_outbound = self.peer_store.borrow().outbound_peers.clone();
@@ -6337,6 +6374,11 @@ impl AppController {
                                         .count();
                                     let shade_note =
                                         self.peer_shade_statuses.borrow().get(&entry.id).cloned();
+                                    let notification_note = self
+                                        .notification_delivery_errors
+                                        .borrow()
+                                        .get(&entry.id)
+                                        .cloned();
                                     summary_opt = Some(OutboundPeerSummary {
                                         id: entry.id.clone(),
                                         label: entry.label.clone(),
@@ -6349,6 +6391,7 @@ impl AppController {
                                         rate_limited_count: rl_count,
                                         unread_alert_count: unread_count,
                                         shade_status: shade_note,
+                                        notification_status: notification_note,
                                         status,
                                     });
                                     let res = peers::save(&self.peers_path.borrow(), &store);
@@ -6707,6 +6750,21 @@ impl AppController {
                                 refresh_ui = true;
                             }
                         }
+                    }
+                }
+                PeerClientEvent::NotificationDeliveryChanged { peer_id, error } => {
+                    let is_known_outbound = self
+                        .peer_store
+                        .borrow()
+                        .outbound_peers
+                        .iter()
+                        .any(|p| p.id == peer_id);
+                    if is_known_outbound {
+                        if self.set_notification_delivery_error(&peer_id, error) {
+                            refresh_ui = true;
+                        }
+                    } else if self.set_notification_delivery_error(&peer_id, None) {
+                        refresh_ui = true;
                     }
                 }
                 PeerClientEvent::TotpChoicesReady {

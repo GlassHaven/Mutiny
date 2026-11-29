@@ -1027,6 +1027,7 @@ mod tests {
                 rate_limited_count: 0,
                 unread_alert_count: 1,
                 shade_status: None,
+                notification_status: None,
                 status: OutboundLimbStatus::Connected {
                     id: String::from("hvn-1"),
                     label: String::from("pixel"),

@@ -3472,6 +3472,14 @@ impl MutinyWindow {
                 note_lbl.set_max_width_chars(56);
                 container.append(&note_lbl);
             }
+            if let Some(notification_note) = &out.notification_status {
+                let note_lbl = gtk4::Label::new(Some(&format!("  {notification_note}")));
+                note_lbl.add_css_class("dim-label");
+                note_lbl.set_xalign(0.0);
+                note_lbl.set_wrap(true);
+                note_lbl.set_max_width_chars(56);
+                container.append(&note_lbl);
+            }
         }
 
         for inb in listing.inbound {

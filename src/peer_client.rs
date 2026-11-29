@@ -1003,6 +1003,27 @@ pub fn jsonrpc_call(
         .ok_or_else(|| (None, String::from("JSON-RPC response missing `result`")))
 }
 
+fn redact_notification_error(err: &str, title: &str, body: &str) -> String {
+    let mut clean = crate::mux::sanitize_text(err, 160);
+    for secret in [title, body] {
+        let secret_clean = crate::mux::sanitize_text(secret, 160);
+        if secret_clean.is_empty() {
+            continue;
+        }
+        if clean == secret_clean {
+            return String::from("remote peer rejected notification");
+        }
+        if secret_clean.len() >= 3 && clean.contains(&secret_clean) {
+            clean = clean.replace(&secret_clean, "[redacted]");
+        }
+    }
+    if clean.is_empty() {
+        String::from("remote peer rejected notification")
+    } else {
+        clean
+    }
+}
+
 /// Extracts the structured JSON object from an MCP `tools/call` result,
 /// accepting either `structuredContent` or JSON-encoded `content[0].text`.
 pub fn extract_mcp_tool_json(val: &Value) -> Result<Value, String> {
@@ -1161,6 +1182,10 @@ pub enum PeerClientEvent {
     ShadeStatusChanged {
         peer_id: String,
         status_note: Option<String>,
+    },
+    NotificationDeliveryChanged {
+        peer_id: String,
+        error: Option<String>,
     },
     LimbInventoryUpdated {
         peer_id: String,
@@ -1967,9 +1992,9 @@ fn worker_loop(
                 body,
                 priority,
             }) => {
-                if let Some(entry) = find_tracked(&tracked, &peer_id) {
+                let outcome = if let Some(entry) = find_tracked(&tracked, &peer_id) {
                     rpc_seq = rpc_seq.wrapping_add(1);
-                    let _ = call_remote_tool(
+                    call_remote_tool(
                         &entry.peer.url,
                         &entry.peer.bearer_token,
                         rpc_seq,
@@ -1981,8 +2006,27 @@ fn worker_loop(
                             "ongoing": false,
                         }),
                         cfg.allow_lan,
-                    );
-                }
+                    )
+                    .and_then(|raw| {
+                        let obj = extract_mcp_tool_json(&raw)?;
+                        if obj.get("posted").and_then(Value::as_bool) == Some(true) {
+                            Ok(())
+                        } else {
+                            Err(String::from(
+                                "remote peer did not confirm notification delivery",
+                            ))
+                        }
+                    })
+                } else {
+                    Err(String::from(
+                        "no paired outbound Haven peer for notification",
+                    ))
+                };
+                let error = outcome
+                    .err()
+                    .map(|err| redact_notification_error(&err, &title, &body));
+                let _ = evt_tx
+                    .try_send(PeerClientEvent::NotificationDeliveryChanged { peer_id, error });
             }
             Ok(PeerClientCommand::SetShadePollState {
                 allowlist,

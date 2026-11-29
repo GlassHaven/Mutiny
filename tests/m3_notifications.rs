@@ -19,7 +19,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -77,6 +77,7 @@ struct MockHavenNotifyServer {
     stop: Arc<AtomicBool>,
     healthy: Arc<AtomicBool>,
     auth_prompt_pending: Arc<AtomicBool>,
+    raise_notification_mode: Arc<AtomicU8>,
     raised: Arc<Mutex<Vec<RaisedNotification>>>,
     list_notifications_calls: Arc<AtomicUsize>,
     list_notifications_since_ms: Arc<Mutex<Vec<u64>>>,
@@ -93,6 +94,7 @@ impl MockHavenNotifyServer {
         let stop = Arc::new(AtomicBool::new(false));
         let healthy = Arc::new(AtomicBool::new(true));
         let auth_prompt_pending = Arc::new(AtomicBool::new(false));
+        let raise_notification_mode = Arc::new(AtomicU8::new(0));
         let raised = Arc::new(Mutex::new(Vec::new()));
         let list_notifications_calls = Arc::new(AtomicUsize::new(0));
         let list_notifications_since_ms = Arc::new(Mutex::new(Vec::new()));
@@ -101,6 +103,7 @@ impl MockHavenNotifyServer {
         let stop_w = Arc::clone(&stop);
         let healthy_w = Arc::clone(&healthy);
         let auth_w = Arc::clone(&auth_prompt_pending);
+        let raise_mode_w = Arc::clone(&raise_notification_mode);
         let raised_w = Arc::clone(&raised);
         let list_calls_w = Arc::clone(&list_notifications_calls);
         let since_w = Arc::clone(&list_notifications_since_ms);
@@ -190,27 +193,69 @@ impl MockHavenNotifyServer {
                                         })
                                     }
                                     "raise_notification" => {
-                                        let rec = RaisedNotification {
-                                            title: args["title"].as_str().unwrap_or("").to_owned(),
-                                            body: args["body"].as_str().unwrap_or("").to_owned(),
-                                            priority: args["priority"]
-                                                .as_str()
-                                                .unwrap_or("default")
-                                                .to_owned(),
-                                            ongoing: args["ongoing"].as_bool().unwrap_or(false),
-                                        };
-                                        raised_w.lock().unwrap().push(rec);
-                                        let inner =
-                                            json!({"posted": true, "id": 101, "channel": "agent"})
-                                                .to_string();
-                                        json!({
-                                            "jsonrpc": "2.0",
-                                            "id": id,
-                                            "result": {
-                                                "content": [{ "type": "text", "text": inner }],
-                                                "isError": false
+                                        match raise_mode_w.load(Ordering::Relaxed) {
+                                            1 => {
+                                                let echoed_title =
+                                                    args["title"].as_str().unwrap_or("");
+                                                let echoed_body =
+                                                    args["body"].as_str().unwrap_or("");
+                                                json!({
+                                                    "jsonrpc": "2.0",
+                                                    "id": id,
+                                                    "error": {
+                                                        "code": -32603,
+                                                        "message": format!(
+                                                            "Notifications disabled by test ({echoed_title} / {echoed_body})"
+                                                        )
+                                                    }
+                                                })
                                             }
-                                        })
+                                            2 => {
+                                                let inner = json!({"posted": false}).to_string();
+                                                json!({
+                                                    "jsonrpc": "2.0",
+                                                    "id": id,
+                                                    "result": {
+                                                        "content": [{ "type": "text", "text": inner }],
+                                                        "isError": false
+                                                    }
+                                                })
+                                            }
+                                            _ => {
+                                                let rec = RaisedNotification {
+                                                    title: args["title"]
+                                                        .as_str()
+                                                        .unwrap_or("")
+                                                        .to_owned(),
+                                                    body: args["body"]
+                                                        .as_str()
+                                                        .unwrap_or("")
+                                                        .to_owned(),
+                                                    priority: args["priority"]
+                                                        .as_str()
+                                                        .unwrap_or("default")
+                                                        .to_owned(),
+                                                    ongoing: args["ongoing"]
+                                                        .as_bool()
+                                                        .unwrap_or(false),
+                                                };
+                                                raised_w.lock().unwrap().push(rec);
+                                                let inner = json!({
+                                                    "posted": true,
+                                                    "id": 101,
+                                                    "channel": "agent"
+                                                })
+                                                .to_string();
+                                                json!({
+                                                    "jsonrpc": "2.0",
+                                                    "id": id,
+                                                    "result": {
+                                                        "content": [{ "type": "text", "text": inner }],
+                                                        "isError": false
+                                                    }
+                                                })
+                                            }
+                                        }
                                     }
                                     "get_pending_auth_prompt" => {
                                         let inner = if auth_w.load(Ordering::Relaxed) {
@@ -321,6 +366,7 @@ impl MockHavenNotifyServer {
             stop,
             healthy,
             auth_prompt_pending,
+            raise_notification_mode,
             raised,
             list_notifications_calls,
             list_notifications_since_ms,
@@ -850,6 +896,146 @@ fn osc777_focus_aware_relay_modes_and_token_bucket_rate_limiter() {
     }
 
     mock.stop();
+}
+
+#[test]
+fn outbound_notification_failures_surface_and_clear_on_recovery() {
+    let dir = temp_dir("outbound-delivery-status");
+    let mut mock = MockHavenNotifyServer::spawn("hvn_m33_delivery");
+    let (cfg_path, _) = write_test_files(
+        &dir,
+        20,
+        "unfocused",
+        Vec::new(),
+        mock.addr,
+        "hvn_m33_delivery",
+    );
+    let ctrl = AppController::with_config(
+        Some((String::from("/bin/sh"), Vec::new())),
+        dir.join("audit.jsonl"),
+        cfg_path,
+        Overrides::default(),
+    );
+    ctrl.set_notifier(Rc::new(RecordingDesktopNotifier::default()));
+    ctrl.set_peer_poll_config(PeerPollConfig {
+        connected_interval: Duration::from_millis(80),
+        offline_initial_backoff: Duration::from_millis(80),
+        offline_max_backoff: Duration::from_millis(250),
+        allow_lan: false,
+    });
+    let (_w, _t, pid) = ctrl.create_window(None).unwrap();
+    ctrl.set_force_window_focused_for_test(Some(false));
+    wait_until_connected(&ctrl);
+    let peer_id = ctrl.list_peers().outbound[0].id.clone();
+
+    // 1. RPC error surfaces redacted status without leaking title/body even if echoed.
+    mock.raise_notification_mode.store(1, Ordering::Relaxed);
+    ctrl.workspace
+        .borrow_mut()
+        .pane_mut(pid)
+        .unwrap()
+        .write_to_pty(b"printf '\\033]777;notify;FailureTitle;FailureBody\\007'\n")
+        .unwrap();
+    let failure_deadline = Instant::now() + Duration::from_secs(3);
+    let mut failure_note = None;
+    while Instant::now() < failure_deadline {
+        ctrl.poll_once();
+        failure_note = ctrl.list_peers().outbound[0].notification_status.clone();
+        if failure_note.is_some() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    let note = failure_note.expect("failed notification delivery must be observable");
+    assert!(note.contains("Notifications disabled by test"), "{note}");
+    assert!(
+        !note.contains("FailureTitle") && !note.contains("FailureBody"),
+        "{note}"
+    );
+    assert!(mock.raised.lock().unwrap().is_empty());
+
+    // 2. Unconfirmed posted=false does not clear notification_status.
+    mock.raise_notification_mode.store(2, Ordering::Relaxed);
+    ctrl.workspace
+        .borrow_mut()
+        .pane_mut(pid)
+        .unwrap()
+        .write_to_pty(b"printf '\\033]777;notify;UnconfirmedTitle;UnconfirmedBody\\007'\n")
+        .unwrap();
+    let unconfirmed_deadline = Instant::now() + Duration::from_secs(3);
+    let mut unconfirmed_note = None;
+    while Instant::now() < unconfirmed_deadline {
+        ctrl.poll_once();
+        let current = ctrl.list_peers().outbound[0].notification_status.clone();
+        if current
+            .as_deref()
+            .is_some_and(|s| s.contains("did not confirm"))
+        {
+            unconfirmed_note = current;
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    let unconfirmed =
+        unconfirmed_note.expect("posted=false must remain reported as a delivery failure");
+    assert!(!unconfirmed.contains("UnconfirmedTitle") && !unconfirmed.contains("UnconfirmedBody"));
+
+    // 3. Confirmed delivery clears notification_status.
+    mock.raise_notification_mode.store(0, Ordering::Relaxed);
+    ctrl.workspace
+        .borrow_mut()
+        .pane_mut(pid)
+        .unwrap()
+        .write_to_pty(b"printf '\\033]777;notify;RecoveryTitle;RecoveryBody\\007'\n")
+        .unwrap();
+    let recovery_deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < recovery_deadline {
+        ctrl.poll_once();
+        if ctrl.list_peers().outbound[0].notification_status.is_none()
+            && mock.raised.lock().unwrap().len() == 1
+        {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(mock.raised.lock().unwrap().len(), 1);
+    assert_eq!(mock.raised.lock().unwrap()[0].title, "RecoveryTitle");
+    assert_eq!(ctrl.list_peers().outbound[0].notification_status, None);
+
+    // 4. Synchronous queue submission failure (peer client unavailable) also surfaces.
+    ctrl.shutdown_ipc();
+    ctrl.workspace
+        .borrow_mut()
+        .pane_mut(pid)
+        .unwrap()
+        .write_to_pty(b"printf '\\033]777;notify;QueueSecretTitle;QueueSecretBody\\007'\n")
+        .unwrap();
+    let queue_deadline = Instant::now() + Duration::from_secs(3);
+    let mut queue_note = None;
+    while Instant::now() < queue_deadline {
+        ctrl.poll_once();
+        queue_note = ctrl.list_peers().outbound[0].notification_status.clone();
+        if queue_note.is_some() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    let queue_status = queue_note.expect("queue submission failure must be observable");
+    assert!(
+        queue_status.contains("peer client unavailable"),
+        "{queue_status}"
+    );
+    assert!(
+        !queue_status.contains("QueueSecretTitle") && !queue_status.contains("QueueSecretBody"),
+        "{queue_status}"
+    );
+
+    // 5. Revoking the peer removes the peer and clears its delivery error.
+    ctrl.revoke_peer(&peer_id).unwrap();
+    assert!(ctrl.list_peers().outbound.is_empty());
+
+    mock.stop();
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

@@ -150,6 +150,8 @@ pub struct OutboundPeerSummary {
     pub unread_alert_count: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shade_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notification_status: Option<String>,
     pub status: OutboundLimbStatus,
 }
 
@@ -158,6 +160,7 @@ pub struct OutboundPeerTelemetry {
     pub rate_limited_count: u64,
     pub unread_alert_count: usize,
     pub shade_status: Option<String>,
+    pub notification_status: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -512,6 +515,7 @@ pub fn build_listing(
                 rate_limited_count: telem.rate_limited_count,
                 unread_alert_count: telem.unread_alert_count,
                 shade_status: telem.shade_status,
+                notification_status: telem.notification_status,
                 status,
             }
         })
