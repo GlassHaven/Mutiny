@@ -3425,6 +3425,26 @@ impl AppController {
         }
     }
 
+    /// Drops expired installed and pending policies and their use history.
+    /// Returns whether any visible policy state changed.
+    fn prune_expired_policies(&self) -> bool {
+        let now = now_ms();
+        let mut installed = self.policies.borrow_mut();
+        let before_installed = installed.len();
+        installed.retain(|p| !p.expired(now));
+        let live_ids: std::collections::HashSet<u64> = installed.iter().map(|p| p.id).collect();
+        drop(installed);
+        self.policy_uses
+            .borrow_mut()
+            .retain(|id, _| live_ids.contains(id));
+
+        let mut pending = self.pending_policies.borrow_mut();
+        let before_pending = pending.len();
+        pending.retain(|p| !p.expired(now));
+        drop(pending);
+        before_installed != live_ids.len() || before_pending != self.pending_policies.borrow().len()
+    }
+
     /// Queues a policy proposal. Grants nothing: the operator installs it from
     /// the Agent activity dialog. Bound to the proposing peer, so a policy can
     /// never be installed for a different one.
@@ -3437,9 +3457,11 @@ impl AppController {
         max_calls_per_minute: u32,
         expires_in_minutes: u64,
     ) -> Result<u64, String> {
-        if self.policies.borrow().len() >= crate::policy::MAX_POLICIES {
+        self.prune_expired_policies();
+        let total = self.policies.borrow().len() + self.pending_policies.borrow().len();
+        if total >= crate::policy::MAX_POLICIES {
             return Err(format!(
-                "at most {} policies; revoke one first",
+                "at most {} installed or pending policies; revoke one first",
                 crate::policy::MAX_POLICIES
             ));
         }
@@ -3463,10 +3485,26 @@ impl AppController {
 
     /// Operator-side install. Moves a proposal into force.
     pub fn install_policy(&self, id: u64) -> Result<(), String> {
+        self.install_policy_at(id, now_ms())
+    }
+
+    fn install_policy_at(&self, id: u64, now: u64) -> Result<(), String> {
         let mut pending = self.pending_policies.borrow_mut();
         let Some(at) = pending.iter().position(|p| p.id == id) else {
             return Err(format!("no pending policy {id}"));
         };
+        if pending[at].expired(now) {
+            pending.remove(at);
+            drop(pending);
+            self.refresh_all_window_chromes();
+            return Err(format!("pending policy {id} has expired"));
+        }
+        if self.policies.borrow().len() >= crate::policy::MAX_POLICIES {
+            return Err(format!(
+                "at most {} installed policies; revoke one first",
+                crate::policy::MAX_POLICIES
+            ));
+        }
         let policy = pending.remove(at);
         drop(pending);
         self.policies.borrow_mut().push(policy);
@@ -6039,7 +6077,8 @@ impl AppController {
         }
         *queue = kept;
         drop(queue);
-        if expired_any {
+        let policies_changed = self.prune_expired_policies();
+        if expired_any || policies_changed {
             self.refresh_all_window_chromes();
         }
     }
@@ -6917,4 +6956,64 @@ fn parse_discovery(
         return Ok(sessions);
     }
     Err(mux::classify_failure(kind.label(), code, stderr))
+}
+
+#[cfg(test)]
+mod policy_expiry_tests {
+    use super::*;
+    use crate::config::{Config, Overrides, to_toml};
+    use crate::ipc::PeerIdentity;
+    use crate::policy::StandingPolicy;
+
+    fn controller(tag: &str) -> (Rc<AppController>, PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("mutiny-app-policy-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = dir.join("config.toml");
+        std::fs::write(&config, to_toml(&Config::default()).unwrap()).unwrap();
+        (
+            AppController::with_config(None, dir.join("audit.jsonl"), config, Overrides::default()),
+            dir,
+        )
+    }
+
+    fn policy(id: u64, expires_at_ms: u64) -> StandingPolicy {
+        StandingPolicy {
+            id,
+            peer: PeerIdentity::for_token("policy-expiry-test", 1000),
+            description: String::from("expiry regression"),
+            verbs: vec![String::from("spawn-tab")],
+            arg_constraints: Default::default(),
+            max_calls_per_minute: 1,
+            expires_at_ms,
+        }
+    }
+
+    #[test]
+    fn expired_pending_policy_cannot_be_installed() {
+        let (ctrl, dir) = controller("install");
+        ctrl.pending_policies.borrow_mut().push(policy(41, 1_000));
+
+        let err = ctrl.install_policy_at(41, 1_000).unwrap_err();
+
+        assert!(err.contains("expired"), "unexpected error: {err}");
+        assert!(ctrl.pending_policies().is_empty());
+        assert!(ctrl.installed_policies().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn expired_installed_policy_and_use_history_are_pruned() {
+        let (ctrl, dir) = controller("prune");
+        ctrl.policies.borrow_mut().push(policy(50, 1));
+        ctrl.policy_uses
+            .borrow_mut()
+            .insert(50, VecDeque::from([1]));
+
+        assert!(ctrl.prune_expired_policies());
+        assert!(ctrl.installed_policies().is_empty());
+        assert!(ctrl.policy_uses.borrow().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

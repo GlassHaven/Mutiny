@@ -192,6 +192,42 @@ fn a_policy_replaces_the_prompt_within_its_scope_ceiling_and_lifetime() {
 }
 
 #[test]
+fn pending_policy_proposals_are_bounded() {
+    let s = Server::new("pending-cap");
+    for i in 0..mutiny::policy::MAX_POLICIES {
+        let response = s.call(
+            &s.agent,
+            &IpcRequest::ProposePolicy {
+                description: format!("pending policy {i}"),
+                verbs: vec![String::from("spawn-tab")],
+                arg_constraints: Default::default(),
+                max_calls_per_minute: 10,
+                expires_in_minutes: 5,
+            },
+        );
+        assert!(
+            matches!(response, IpcResponse::Ok { .. }),
+            "proposal {i} should fit within the pending cap: {response:?}"
+        );
+    }
+
+    let overflow = s.call(
+        &s.agent,
+        &IpcRequest::ProposePolicy {
+            description: String::from("one proposal too many"),
+            verbs: vec![String::from("spawn-tab")],
+            arg_constraints: Default::default(),
+            max_calls_per_minute: 10,
+            expires_in_minutes: 5,
+        },
+    );
+    assert!(
+        matches!(overflow, IpcResponse::Error { .. }),
+        "the 33rd pending proposal must be refused: {overflow:?}"
+    );
+}
+
+#[test]
 fn an_agent_cannot_install_its_own_proposal() {
     let s = Server::new("self-install");
     let id = match s.call(
