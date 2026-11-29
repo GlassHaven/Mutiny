@@ -321,6 +321,7 @@ pub struct AppController {
     limb_inventories: RefCell<HashMap<String, HavenLimbInventory>>,
     pending_tree_reply: RefCell<Option<UnixStream>>,
     tree_awaiting_limbs: Cell<bool>,
+    tree_reply_deadline: Cell<Option<Instant>>,
     next_pair_req_id: Cell<u64>,
     consent_replay_cache: RefCell<crypto::GrantReplayCache>,
     haven_auth_prompts: RefCell<HashMap<String, (String, HavenAuthPrompt)>>,
@@ -503,6 +504,7 @@ impl AppController {
             limb_inventories: RefCell::new(HashMap::new()),
             pending_tree_reply: RefCell::new(None),
             tree_awaiting_limbs: Cell::new(false),
+            tree_reply_deadline: Cell::new(None),
             next_pair_req_id: Cell::new(1),
             consent_replay_cache: RefCell::new(crypto::GrantReplayCache::default()),
             haven_auth_prompts: RefCell::new(HashMap::new()),
@@ -2118,6 +2120,7 @@ impl AppController {
             let _ = write_response(&mut stream, &IpcResponse::err("server shutting down"));
         }
         self.tree_awaiting_limbs.set(false);
+        self.tree_reply_deadline.set(None);
         if let Some(mut client) = self.peer_client.borrow_mut().take() {
             client.stop();
         }
@@ -2402,8 +2405,7 @@ impl AppController {
 
     pub fn refresh_haven_limb_inventories(&self) -> bool {
         if let Some(client) = self.peer_client.borrow().as_ref() {
-            client.refresh_limb_inventories();
-            true
+            client.refresh_limb_inventories()
         } else {
             false
         }
@@ -3710,9 +3712,17 @@ impl AppController {
     }
 
     fn maybe_finish_tree_reply(&self) {
-        if self.discovery_in_flight() || self.tree_awaiting_limbs.get() {
+        let expired = self
+            .tree_reply_deadline
+            .get()
+            .is_some_and(|deadline| Instant::now() >= deadline);
+        if !expired && (self.discovery_in_flight() || self.tree_awaiting_limbs.get()) {
             return;
         }
+        if expired {
+            self.tree_awaiting_limbs.set(false);
+        }
+        self.tree_reply_deadline.set(None);
         if let Some(mut stream) = self.pending_tree_reply.borrow_mut().take() {
             let _ = write_response(&mut stream, &self.session_tree_response());
         }
@@ -3804,6 +3814,7 @@ impl AppController {
             self.complete_discovery_pass();
             return;
         }
+        self.maybe_finish_tree_reply();
         let mut budget = DISCOVERY_BYTES_PER_TICK;
         let mut finished: Vec<DiscoveryOutcome> = Vec::new();
         {
@@ -3934,6 +3945,7 @@ impl AppController {
             let _ = write_response(&mut stream, &IpcResponse::err("server shutting down"));
         }
         self.tree_awaiting_limbs.set(false);
+        self.tree_reply_deadline.set(None);
         self.discovery_deadline.set(None);
     }
 
@@ -5315,6 +5327,8 @@ impl AppController {
                 };
                 let awaiting_limbs = self.refresh_haven_limb_inventories();
                 self.tree_awaiting_limbs.set(awaiting_limbs);
+                let timeout = Duration::from_millis(self.config.borrow().discovery_timeout_ms);
+                self.tree_reply_deadline.set(Some(Instant::now() + timeout));
                 *self.pending_tree_reply.borrow_mut() = Some(cloned);
                 if !self.discovery_in_flight() {
                     self.begin_discovery(vec![None], true, None);

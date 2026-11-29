@@ -1385,10 +1385,10 @@ impl HavenPeerClientHandle {
         });
     }
 
-    pub fn refresh_limb_inventories(&self) {
-        let _ = self
-            .cmd_tx
-            .try_send(PeerClientCommand::RefreshLimbInventories);
+    pub fn refresh_limb_inventories(&self) -> bool {
+        self.cmd_tx
+            .try_send(PeerClientCommand::RefreshLimbInventories)
+            .is_ok()
     }
 
     pub fn focus_remote_session(&self, peer_id: String, session_id: String) -> Result<(), String> {
