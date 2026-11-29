@@ -372,6 +372,15 @@ impl McpBridge {
         }))
     }
 
+    const MAX_OBSERVER_WAIT_MS: u64 = 60_000;
+
+    fn observer_timeout_ms(args: &Value, default_ms: u64) -> u64 {
+        args.get("timeout_ms")
+            .and_then(Value::as_u64)
+            .unwrap_or(default_ms)
+            .min(Self::MAX_OBSERVER_WAIT_MS)
+    }
+
     fn call_tool(&self, params: &Value) -> Result<Value, (i32, String)> {
         let name = params
             .get("name")
@@ -401,10 +410,7 @@ impl McpBridge {
                 Duration::from_secs(5),
             ),
             "wait_prompt" => {
-                let timeout_ms = args
-                    .get("timeout_ms")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(15_000);
+                let timeout_ms = Self::observer_timeout_ms(&args, 15_000);
                 (
                     IpcRequest::WaitPrompt {
                         pane: opt_pane("pane"),
@@ -461,10 +467,7 @@ impl McpBridge {
                 )
             }
             "await_turn" => {
-                let timeout_ms = args
-                    .get("timeout_ms")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(30_000);
+                let timeout_ms = Self::observer_timeout_ms(&args, 30_000);
                 let settle_ms = args.get("settle_ms").and_then(Value::as_u64).unwrap_or(250);
                 (
                     IpcRequest::AwaitTurn {
@@ -1543,6 +1546,19 @@ mod tests {
         );
         assert_eq!(replies[1]["result"]["protocolVersion"], json!("2025-03-26"));
         assert_eq!(replies[0]["result"]["serverInfo"]["name"], json!("mutiny"));
+    }
+
+    #[test]
+    fn observer_waits_are_capped_even_for_u64_max() {
+        assert_eq!(
+            McpBridge::observer_timeout_ms(&json!({"timeout_ms": u64::MAX}), 15_000),
+            60_000
+        );
+        assert_eq!(McpBridge::observer_timeout_ms(&json!({}), 15_000), 15_000);
+        assert_eq!(
+            McpBridge::observer_timeout_ms(&json!({"timeout_ms": 1234}), 15_000),
+            1234
+        );
     }
 
     #[test]

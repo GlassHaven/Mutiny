@@ -299,6 +299,10 @@ struct MockHavenServer {
 
 impl MockHavenServer {
     fn spawn(issued_token: &'static str) -> Self {
+        Self::spawn_with_delay(issued_token, Duration::from_millis(120))
+    }
+
+    fn spawn_with_delay(issued_token: &'static str, initialize_delay: Duration) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let addr = listener.local_addr().unwrap();
@@ -316,7 +320,7 @@ impl MockHavenServer {
                             drop(stream);
                             continue;
                         }
-                        let _ = handle_mock_haven(&mut stream, issued_token);
+                        let _ = handle_mock_haven(&mut stream, issued_token, initialize_delay);
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                         thread::sleep(Duration::from_millis(10));
@@ -344,7 +348,11 @@ impl Drop for MockHavenServer {
     }
 }
 
-fn handle_mock_haven(stream: &mut TcpStream, issued_token: &str) -> std::io::Result<()> {
+fn handle_mock_haven(
+    stream: &mut TcpStream,
+    issued_token: &str,
+    initialize_delay: Duration,
+) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut req_line = String::new();
@@ -375,7 +383,7 @@ fn handle_mock_haven(stream: &mut TcpStream, issued_token: &str) -> std::io::Res
     let (status, resp_body) = match (method, auth.as_deref()) {
         ("initialize", None) => {
             // Delay briefly so the test observes the `Pairing` limb status in flight.
-            thread::sleep(Duration::from_millis(120));
+            thread::sleep(initialize_delay);
             let ok = json!({
                 "jsonrpc": "2.0",
                 "id": id,
@@ -396,6 +404,11 @@ fn handle_mock_haven(stream: &mut TcpStream, issued_token: &str) -> std::io::Res
                 let payload = match tool {
                     "get_app_info" => json!({"versionName": "2.4.0", "device": "pixel"}),
                     "echo_probe" => json!({"echo": val["params"]["arguments"]}),
+                    "get_egress_signing_secret" => json!({
+                        "algorithm": "HMAC-SHA256",
+                        "secret_base64": "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=",
+                        "key_id": "haven-hmac-test"
+                    }),
                     _ => json!({"ok": true}),
                 };
                 let ok = json!({
@@ -631,6 +644,335 @@ fn outbound_haven_client_tap_to_pair_liveness_transitions_and_public_ip_refusal(
     let _ = stop_tx.send(());
     server_thread.join().unwrap();
     drop(mock);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn delayed_outbound_pairing_cannot_resurrect_a_revoked_peer() {
+    let dir = temp_dir("outbound-revocation-race");
+    let op_sock = dir.join("mutiny.sock");
+    let peers_path = dir.join("peers.json");
+    let mock_a = MockHavenServer::spawn("tok-a");
+    let mock_b = MockHavenServer::spawn("tok-b");
+    let mock_c = MockHavenServer::spawn_with_delay("tok-c", Duration::from_millis(500));
+
+    let (stop_tx, stop_rx) = mpsc::channel::<()>();
+    let (tool_req_tx, tool_req_rx) =
+        mpsc::channel::<(String, mpsc::Sender<Result<Value, String>>)>();
+    let op_cl = op_sock.clone();
+    let audit_path = dir.join("audit.jsonl");
+    let cfg_path = dir.join("config.toml");
+
+    let server_thread = thread::spawn(move || {
+        let ctrl = AppController::with_config(
+            Some((String::from("/bin/sh"), Vec::new())),
+            audit_path,
+            cfg_path,
+            Overrides::default(),
+        );
+        ctrl.set_peer_poll_config(PeerPollConfig {
+            connected_interval: Duration::from_secs(60),
+            offline_initial_backoff: Duration::from_millis(50),
+            offline_max_backoff: Duration::from_millis(200),
+            allow_lan: false,
+        });
+        ctrl.start_ipc_listener(&op_cl).unwrap();
+        ctrl.create_window(None).unwrap();
+
+        while stop_rx.try_recv().is_err() {
+            ctrl.poll_once();
+            if let Ok((peer, reply)) = tool_req_rx.try_recv() {
+                let result = ctrl.call_outbound_haven_tool(
+                    &peer,
+                    "echo_probe",
+                    json!({"ping": 42}),
+                    Duration::from_secs(3),
+                );
+                let _ = reply.send(result);
+            }
+            thread::sleep(Duration::from_millis(4));
+        }
+        ctrl.shutdown_ipc();
+    });
+
+    thread::sleep(Duration::from_millis(60));
+    let pair = |label: &str, url: String, token: &str| -> String {
+        let response = send_request(
+            &op_sock,
+            &IpcRequest::PairHaven {
+                label: String::from(label),
+                url,
+                token: Some(String::from(token)),
+                enroll_signer: false,
+            },
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        match response {
+            IpcResponse::Ok {
+                outbound_peer: Some(summary),
+                ..
+            } => summary.id,
+            other => panic!("pairing {label} failed: {other:?}"),
+        }
+    };
+
+    let a_id = pair("peer-a", format!("http://{}/mcp", mock_a.addr), "tok-a");
+    let _b_id = pair("peer-b", format!("http://{}/mcp", mock_b.addr), "tok-b");
+
+    // Start C, then revoke A before C's deliberately delayed initialize returns.
+    let op_for_pair = op_sock.clone();
+    let c_url = format!("http://{}/mcp", mock_c.addr);
+    let c_pair = thread::spawn(move || {
+        send_request(
+            &op_for_pair,
+            &IpcRequest::PairHaven {
+                label: String::from("peer-c"),
+                url: c_url,
+                token: None,
+                enroll_signer: false,
+            },
+            Duration::from_secs(10),
+        )
+        .unwrap()
+    });
+    thread::sleep(Duration::from_millis(100));
+    let revoked = send_request(
+        &op_sock,
+        &IpcRequest::RevokePeer {
+            id_or_label: a_id.clone(),
+        },
+        Duration::from_secs(5),
+    )
+    .unwrap();
+    assert!(matches!(revoked, IpcResponse::Ok { .. }));
+    let _ = c_pair.join().unwrap();
+
+    // Durable state has A removed. The worker must agree: a late SetPeers from C
+    // must not put A back into its live map or let it receive further RPCs.
+    assert!(
+        peers::load(&peers_path)
+            .unwrap()
+            .outbound_peers
+            .iter()
+            .all(|p| p.id != a_id)
+    );
+    let (a_tx, a_rx) = mpsc::channel();
+    tool_req_tx.send((String::from("peer-a"), a_tx)).unwrap();
+    let a_result = a_rx.recv_timeout(Duration::from_secs(4)).unwrap();
+    assert!(
+        a_result.is_err(),
+        "revoked peer A regained live RPC access after delayed pairing: {a_result:?}"
+    );
+
+    // Positive control: the newly paired C remains live and callable.
+    let (c_tx, c_rx) = mpsc::channel();
+    tool_req_tx.send((String::from("peer-c"), c_tx)).unwrap();
+    let c_result = c_rx.recv_timeout(Duration::from_secs(4)).unwrap();
+    assert!(c_result.is_ok(), "new peer C was lost: {c_result:?}");
+
+    let _ = stop_tx.send(());
+    server_thread.join().unwrap();
+    drop((mock_a, mock_b, mock_c));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn outbound_pair_persistence_failure_rolls_back_live_peer() {
+    let dir = temp_dir("pair-persist-failure");
+    let op_sock = dir.join("mutiny.sock");
+    let peers_path = dir.join("peers.json");
+    std::fs::create_dir(&peers_path).unwrap();
+    let mock = MockHavenServer::spawn("tok-a");
+
+    let (stop_tx, stop_rx) = mpsc::channel::<()>();
+    let (tool_req_tx, tool_req_rx) = mpsc::channel::<mpsc::Sender<Result<Value, String>>>();
+    let op_cl = op_sock.clone();
+    let ctrl_dir = dir.clone();
+    let server_thread = thread::spawn(move || {
+        let ctrl = AppController::with_config(
+            Some((String::from("/bin/sh"), Vec::new())),
+            ctrl_dir.join("audit.jsonl"),
+            ctrl_dir.join("config.toml"),
+            Overrides::default(),
+        );
+        ctrl.start_ipc_listener(&op_cl).unwrap();
+        ctrl.create_window(None).unwrap();
+        while stop_rx.try_recv().is_err() {
+            ctrl.poll_once();
+            if let Ok(reply) = tool_req_rx.try_recv() {
+                let result = ctrl.call_outbound_haven_tool(
+                    "peer-a",
+                    "echo_probe",
+                    json!({"ping": 42}),
+                    Duration::from_secs(3),
+                );
+                let _ = reply.send(result);
+            }
+            thread::sleep(Duration::from_millis(4));
+        }
+        ctrl.shutdown_ipc();
+    });
+
+    thread::sleep(Duration::from_millis(60));
+    let paired = send_request(
+        &op_sock,
+        &IpcRequest::PairHaven {
+            label: String::from("peer-a"),
+            url: format!("http://{}/mcp", mock.addr),
+            token: Some(String::from("tok-a")),
+            enroll_signer: false,
+        },
+        Duration::from_secs(10),
+    )
+    .unwrap();
+    assert!(matches!(paired, IpcResponse::Error { .. }));
+
+    let listed = send_request(&op_sock, &IpcRequest::ListPeers, Duration::from_secs(5)).unwrap();
+    if let IpcResponse::Ok {
+        peers: Some(listing),
+        ..
+    } = listed
+    {
+        assert!(
+            listing.outbound.is_empty(),
+            "failed pair persisted live peer state: {listing:?}"
+        );
+    } else {
+        panic!("expected peer list");
+    }
+
+    let (reply_tx, reply_rx) = mpsc::channel();
+    tool_req_tx.send(reply_tx).unwrap();
+    let result = reply_rx.recv_timeout(Duration::from_secs(4)).unwrap();
+    assert!(
+        result.is_err(),
+        "failed pair left the worker able to call the new peer: {result:?}"
+    );
+
+    let _ = stop_tx.send(());
+    server_thread.join().unwrap();
+    drop(mock);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn signer_persistence_failure_rolls_back_secret() {
+    let dir = temp_dir("signer-persist-failure");
+    let op_sock = dir.join("mutiny.sock");
+    let peers_path = dir.join("peers.json");
+    let mock = MockHavenServer::spawn("tok-a");
+    let (stop_tx, stop_rx) = mpsc::channel::<()>();
+    let op_cl = op_sock.clone();
+    let ctrl_dir = dir.clone();
+    let server_thread = thread::spawn(move || {
+        let ctrl = AppController::with_config(
+            Some((String::from("/bin/sh"), Vec::new())),
+            ctrl_dir.join("audit.jsonl"),
+            ctrl_dir.join("config.toml"),
+            Overrides::default(),
+        );
+        ctrl.start_ipc_listener(&op_cl).unwrap();
+        ctrl.create_window(None).unwrap();
+        while stop_rx.try_recv().is_err() {
+            ctrl.poll_once();
+            thread::sleep(Duration::from_millis(4));
+        }
+        ctrl.shutdown_ipc();
+    });
+
+    thread::sleep(Duration::from_millis(60));
+    let paired = send_request(
+        &op_sock,
+        &IpcRequest::PairHaven {
+            label: String::from("peer-a"),
+            url: format!("http://{}/mcp", mock.addr),
+            token: Some(String::from("tok-a")),
+            enroll_signer: false,
+        },
+        Duration::from_secs(10),
+    )
+    .unwrap();
+    let peer_id = match paired {
+        IpcResponse::Ok {
+            outbound_peer: Some(summary),
+            ..
+        } => summary.id,
+        other => panic!("pair failed: {other:?}"),
+    };
+
+    // Pairing succeeded and persisted. Force the next signer-secret write to fail.
+    std::fs::remove_file(&peers_path).unwrap();
+    std::fs::create_dir(&peers_path).unwrap();
+    let enrolled = send_request(
+        &op_sock,
+        &IpcRequest::EnrollHavenSigner {
+            id_or_label: peer_id,
+        },
+        Duration::from_secs(10),
+    )
+    .unwrap();
+    assert!(matches!(enrolled, IpcResponse::Error { .. }));
+
+    let listed = send_request(&op_sock, &IpcRequest::ListPeers, Duration::from_secs(5)).unwrap();
+    if let IpcResponse::Ok {
+        peers: Some(listing),
+        ..
+    } = listed
+    {
+        assert_eq!(listing.outbound.len(), 1);
+        assert!(
+            !listing.outbound[0].has_signing_key,
+            "failed signer persistence left a live signing key in memory"
+        );
+    } else {
+        panic!("expected peer list");
+    }
+
+    let _ = stop_tx.send(());
+    server_thread.join().unwrap();
+    drop(mock);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn invalid_http_allowlist_fails_closed_at_startup_and_live_updates() {
+    let dir = temp_dir("invalid-http-allowlist");
+    let cfg_path = dir.join("config.toml");
+    std::fs::write(
+        &cfg_path,
+        "[peer]\nhttp_allowed_ips = [\"100.64.0.0/99\"]\n",
+    )
+    .unwrap();
+    let ctrl = AppController::with_config(
+        Some((String::from("/bin/sh"), Vec::new())),
+        dir.join("audit.jsonl"),
+        cfg_path,
+        Overrides::default(),
+    );
+    let loopback: std::net::IpAddr = "127.0.0.1".parse().unwrap();
+    assert!(
+        !ctrl.inbound_access_policy().allows(loopback),
+        "an invalid config CIDR must deny all sources, not disable filtering"
+    );
+
+    ctrl.set_cli_http_security(false, vec![String::from("100.64.0.0/99")]);
+    assert!(
+        !ctrl.inbound_access_policy().allows(loopback),
+        "an invalid CLI CIDR must deny all sources"
+    );
+
+    ctrl.set_cli_http_security(false, vec![String::from("127.0.0.0/8")]);
+    assert!(
+        ctrl.inbound_access_policy().allows(loopback),
+        "a valid CIDR should restore loopback access"
+    );
+
+    ctrl.set_cli_http_security(false, vec![String::from("100.64.0.0/99")]);
+    assert!(
+        !ctrl.inbound_access_policy().allows(loopback),
+        "a later invalid CIDR must close access again"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

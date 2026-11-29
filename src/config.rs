@@ -576,13 +576,6 @@ pub fn resolve(config: &Config, overrides: &Overrides) -> ResolvedConfig {
             .iter()
             .map(|s| s.trim())
             .filter(|s| !s.is_empty())
-            .filter(|entry| match crate::http_mcp::IpPrefix::parse(entry) {
-                Ok(_) => true,
-                Err(err) => {
-                    eprintln!("warning: config peer.http_allowed_ips entry skipped: {err}");
-                    false
-                }
-            })
             .take(64)
             .map(str::to_owned)
             .collect(),
@@ -899,7 +892,7 @@ scrollback_lines = 5000
     }
 
     #[test]
-    fn peer_http_allowlist_and_pairing_toggle_parse_and_filter_invalid_entries() {
+    fn peer_http_allowlist_and_pairing_toggle_retain_invalid_entries_for_fail_closed_policy() {
         let dir = temp_dir("peer-http");
         let path = write(
             &dir,
@@ -915,7 +908,11 @@ http_allowed_ips = ["100.64.0.0/10", "200::/7", "invalid-cidr/99"]
         assert!(!resolved.allow_http_pairing);
         assert_eq!(
             resolved.http_allowed_ips,
-            vec![String::from("100.64.0.0/10"), String::from("200::/7")]
+            vec![
+                String::from("100.64.0.0/10"),
+                String::from("200::/7"),
+                String::from("invalid-cidr/99"),
+            ]
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

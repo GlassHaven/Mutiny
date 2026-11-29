@@ -61,6 +61,7 @@ struct MockHavenM34Server {
     sessions: Arc<Mutex<Vec<Value>>>,
     bridges: Arc<Mutex<Vec<Value>>>,
     calls: Arc<Mutex<Vec<RecordedToolCall>>>,
+    focus_delivered: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
 }
 
@@ -81,12 +82,14 @@ impl MockHavenM34Server {
             "transport": "SSH"
         })]));
         let calls = Arc::new(Mutex::new(Vec::new()));
+        let focus_delivered = Arc::new(AtomicBool::new(true));
 
         let stop_w = Arc::clone(&stop);
         let sessions_w = Arc::clone(&sessions);
         let bridges_w = Arc::clone(&bridges);
         let conns_w = Arc::clone(&connections);
         let calls_w = Arc::clone(&calls);
+        let focus_delivered_w = Arc::clone(&focus_delivered);
 
         let join = thread::spawn(move || {
             while !stop_w.load(Ordering::Relaxed) {
@@ -172,14 +175,26 @@ impl MockHavenM34Server {
                                         json!({ "connections": list })
                                     }
                                     "focus_terminal_session" => {
-                                        json!({ "focused": true, "sessionId": args["sessionId"] })
+                                        json!({ "delivered": focus_delivered_w.load(Ordering::Relaxed), "sessionId": args["sessionId"] })
                                     }
-                                    "connect_profile" => json!({
-                                        "sessionId": "sess-newly-opened",
-                                        "profileId": args["profileId"],
-                                        "chosenSessionName": args["sessionName"],
-                                        "status": "CONNECTED"
-                                    }),
+                                    "connect_profile" => {
+                                        sessions_w.lock().unwrap().push(json!({
+                                            "sessionId": "sess-newly-opened",
+                                            "profileId": args["profileId"],
+                                            "label": "Workstation",
+                                            "status": "CONNECTED",
+                                            "transport": "SSH",
+                                            "isAgentRepl": false,
+                                            "sessionManager": "tmux",
+                                            "chosenSessionName": args["sessionName"]
+                                        }));
+                                        json!({
+                                            "profileId": args["profileId"],
+                                            "label": "Workstation",
+                                            "dispatched": true,
+                                            "note": "Connect dispatched asynchronously. Poll list_sessions for status."
+                                        })
+                                    }
                                     "present_media" => json!({ "presented": "media" }),
                                     "present_web" => json!({ "presented": "web" }),
                                     "write_clipboard" => json!({ "copied": true }),
@@ -222,6 +237,7 @@ impl MockHavenM34Server {
             sessions,
             bridges,
             calls,
+            focus_delivered,
             join: Some(join),
         }
     }
@@ -559,6 +575,10 @@ fn handoff_to_peer_focuses_live_session_connects_missing_and_rejects_bare_shell(
             assert_eq!(summary.action, "connected");
             assert_eq!(summary.session_name, "radio-ops");
             assert_eq!(summary.profile_id.as_deref(), Some("prof-workstation"));
+            assert_eq!(
+                summary.haven_session_id.as_deref(),
+                Some("sess-newly-opened")
+            );
         }
         other => panic!("expected Case B connected handoff, got {other:?}"),
     }
@@ -569,7 +589,10 @@ fn handoff_to_peer_focuses_live_session_connects_missing_and_rejects_bare_shell(
             "sessionName": "radio-ops"
         })]
     );
-    assert!(mock.calls_for("focus_terminal_session").is_empty());
+    assert_eq!(
+        mock.calls_for("focus_terminal_session"),
+        vec![json!({ "sessionId": "sess-newly-opened" })]
+    );
 
     mock.clear_action_calls();
 
@@ -600,6 +623,28 @@ fn handoff_to_peer_focuses_live_session_connects_missing_and_rejects_bare_shell(
     assert!(notice.contains("tmux") && notice.contains("Ctrl+Shift+S"));
     assert!(mock.calls_for("focus_terminal_session").is_empty());
     assert!(mock.calls_for("connect_profile").is_empty());
+
+    // Case D: Haven refuses the focus delivery itself; that must not be
+    // reported as a successful focused handoff.
+    mock.clear_action_calls();
+    mock.focus_delivered.store(false, Ordering::Relaxed);
+    let h_d = send_ipc_async(
+        &sock,
+        IpcRequest::HandoffToPeer {
+            pane: Some(live_pane),
+            peer: None,
+            profile_id: None,
+        },
+    );
+    match pump_until_finished(&ctrl, h_d, false) {
+        IpcResponse::Error { message } => {
+            assert!(
+                message.contains("delivered"),
+                "unexpected focus refusal: {message}"
+            );
+        }
+        other => panic!("expected delivered=false handoff failure, got {other:?}"),
+    }
 
     ctrl.shutdown_ipc();
     mock.stop();

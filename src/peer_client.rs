@@ -581,8 +581,78 @@ fn connect_tls_stream(
     Ok(GioTlsStream(tls_conn))
 }
 
-trait ReadWrite: Read + Write {}
-impl<T: Read + Write> ReadWrite for T {}
+trait ReadWrite: Read + Write {
+    fn set_timeout_ms(&mut self, ms: u64) -> io::Result<()>;
+}
+
+impl ReadWrite for TcpStream {
+    fn set_timeout_ms(&mut self, ms: u64) -> io::Result<()> {
+        let timeout = Some(Duration::from_millis(ms.max(1)));
+        self.set_read_timeout(timeout)?;
+        self.set_write_timeout(timeout)
+    }
+}
+
+impl ReadWrite for GioTlsStream {
+    fn set_timeout_ms(&mut self, ms: u64) -> io::Result<()> {
+        let base = self
+            .0
+            .base_io_stream()
+            .and_then(|s| s.downcast::<gtk4::gio::SocketConnection>().ok())
+            .ok_or_else(|| io::Error::other("missing TLS base socket connection"))?;
+        base.socket()
+            .set_timeout(ms.max(1).min(u32::MAX as u64) as u32);
+        Ok(())
+    }
+}
+
+struct DeadlineStream {
+    inner: Box<dyn ReadWrite>,
+    deadline: Instant,
+}
+
+impl DeadlineStream {
+    fn new(inner: Box<dyn ReadWrite>, deadline: Instant) -> Self {
+        Self { inner, deadline }
+    }
+
+    fn arm(&mut self) -> io::Result<()> {
+        let now = Instant::now();
+        if now >= self.deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "RPC deadline exceeded",
+            ));
+        }
+        let remaining = self.deadline.duration_since(now).as_millis().max(1) as u64;
+        self.inner.set_timeout_ms(remaining)
+    }
+}
+
+impl Read for DeadlineStream {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.arm()?;
+        self.inner.read(buf)
+    }
+}
+
+impl Write for DeadlineStream {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.arm()?;
+        self.inner.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.arm()?;
+        self.inner.flush()
+    }
+}
+
+impl ReadWrite for DeadlineStream {
+    fn set_timeout_ms(&mut self, ms: u64) -> io::Result<()> {
+        self.inner.set_timeout_ms(ms)
+    }
+}
 
 std::thread_local! {
     static THREAD_CA_CERT: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
@@ -652,7 +722,7 @@ pub fn http_post_json_with_ca(
         body.len()
     ));
 
-    let mut io_stream: Box<dyn ReadWrite> = if parsed.tls {
+    let io_stream: Box<dyn ReadWrite> = if parsed.tls {
         Box::new(connect_tls_stream(&parsed, &addrs, read_timeout, ca_cert)?)
     } else {
         let mut last_err = None;
@@ -684,6 +754,7 @@ pub fn http_post_json_with_ca(
         Box::new(stream)
     };
 
+    let mut io_stream = DeadlineStream::new(io_stream, Instant::now() + read_timeout);
     io_stream
         .write_all(req_head.as_bytes())
         .and_then(|()| io_stream.write_all(&body))
@@ -968,6 +1039,7 @@ pub fn extract_mcp_tool_json(val: &Value) -> Result<Value, String> {
 #[derive(Debug)]
 pub enum PeerClientCommand {
     SetPeers(Vec<OutboundHavenPeer>),
+    UpsertPeer(OutboundHavenPeer),
     PairOutbound {
         req_id: u64,
         label: String,
@@ -1391,7 +1463,21 @@ impl HavenPeerClientHandle {
     }
 
     pub fn stop(&mut self) {
-        let _ = self.cmd_tx.try_send(PeerClientCommand::Shutdown);
+        // Do not drop shutdown when the command queue is full: block briefly
+        // for a slot instead of joining forever with no shutdown ever sent.
+        let send_deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            match self.cmd_tx.try_send(PeerClientCommand::Shutdown) {
+                Ok(()) | Err(mpsc::TrySendError::Disconnected(_)) => break,
+                Err(mpsc::TrySendError::Full(_)) if Instant::now() < send_deadline => {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(mpsc::TrySendError::Full(_)) => {
+                    eprintln!("warning: timed out sending peer worker shutdown");
+                    break;
+                }
+            }
+        }
         if let Some(join) = self.join.take() {
             let _ = join.join();
         }
@@ -1415,6 +1501,38 @@ struct TrackedPeer {
     last_seen_shade_ms: Option<u64>,
     shade_backoff_until: Option<Instant>,
     shade_failures: u32,
+}
+
+fn upsert_tracked_peer(
+    tracked: &mut HashMap<String, TrackedPeer>,
+    p: OutboundHavenPeer,
+    now: Instant,
+) {
+    if let Some(mut existing) = tracked.remove(&p.id) {
+        let url_or_tok_changed =
+            existing.peer.url != p.url || existing.peer.bearer_token != p.bearer_token;
+        existing.peer = p;
+        if url_or_tok_changed {
+            existing.next_poll = now;
+            existing.failures = 0;
+            existing.has_request_peer_consent = None;
+        }
+        tracked.insert(existing.peer.id.clone(), existing);
+    } else {
+        tracked.insert(
+            p.id.clone(),
+            TrackedPeer {
+                peer: p,
+                next_poll: now,
+                failures: 0,
+                remote_version: None,
+                has_request_peer_consent: None,
+                last_seen_shade_ms: None,
+                shade_backoff_until: None,
+                shade_failures: 0,
+            },
+        );
+    }
 }
 
 struct InteractiveSlotGuard(Arc<AtomicUsize>);
@@ -1512,33 +1630,14 @@ fn worker_loop(
                 let mut next_map = HashMap::with_capacity(new_peers.len());
                 let t_now = Instant::now();
                 for p in new_peers {
-                    if let Some(mut existing) = tracked.remove(&p.id) {
-                        let url_or_tok_changed = existing.peer.url != p.url
-                            || existing.peer.bearer_token != p.bearer_token;
-                        existing.peer = p;
-                        if url_or_tok_changed {
-                            existing.next_poll = t_now;
-                            existing.failures = 0;
-                            existing.has_request_peer_consent = None;
-                        }
-                        next_map.insert(existing.peer.id.clone(), existing);
-                    } else {
-                        next_map.insert(
-                            p.id.clone(),
-                            TrackedPeer {
-                                peer: p,
-                                next_poll: t_now,
-                                failures: 0,
-                                remote_version: None,
-                                has_request_peer_consent: None,
-                                last_seen_shade_ms: None,
-                                shade_backoff_until: None,
-                                shade_failures: 0,
-                            },
-                        );
-                    }
+                    upsert_tracked_peer(&mut next_map, p, t_now);
                 }
                 tracked = next_map;
+            }
+            Ok(PeerClientCommand::UpsertPeer(peer)) => {
+                // A completed pairing updates only its own entry. It must not
+                // restore siblings removed after its initialize began.
+                upsert_tracked_peer(&mut tracked, peer, Instant::now());
             }
             Ok(PeerClientCommand::PairOutbound {
                 req_id,
@@ -1567,8 +1666,6 @@ fn worker_loop(
                 let ca_cert = read_ca_cert(&ca_cert_slot);
                 let evt_cl = evt_tx.clone();
                 let cmd_cl = cmd_tx_self.clone();
-                let existing_peers: Vec<OutboundHavenPeer> =
-                    tracked.values().map(|t| t.peer.clone()).collect();
                 thread::spawn(move || {
                     let _guard = slot;
                     set_thread_ca_cert(ca_cert);
@@ -1582,10 +1679,7 @@ fn worker_loop(
                     );
                     match pair_res {
                         Ok((peer, status)) => {
-                            let mut updated = existing_peers;
-                            updated.retain(|p| p.label != peer.label && p.id != peer.id);
-                            updated.push(peer.clone());
-                            let _ = cmd_cl.try_send(PeerClientCommand::SetPeers(updated));
+                            let _ = cmd_cl.try_send(PeerClientCommand::UpsertPeer(peer.clone()));
                             let _ = evt_cl.send(PeerClientEvent::PairCompleted {
                                 req_id,
                                 result: Ok((peer, status)),
@@ -2306,7 +2400,7 @@ fn run_pair_outbound(
         return Err(String::from("peer label must not be empty"));
     }
     let clean_url = url.trim();
-    parse_and_validate_peer_url(clean_url, allow_lan)?;
+    let parsed_url = parse_and_validate_peer_url(clean_url, allow_lan)?;
 
     let read_timeout = if explicit_token.is_some() {
         NORMAL_READ_TIMEOUT
@@ -2351,6 +2445,15 @@ fn run_pair_outbound(
         {
             Some(minted) => minted.to_owned(),
             None => {
+                let is_loopback = match parsed_url.host.parse::<IpAddr>() {
+                    Ok(ip) => ip.is_loopback(),
+                    Err(_) => parsed_url.host.eq_ignore_ascii_case("localhost"),
+                };
+                if parsed_url.tls || !is_loopback {
+                    return Err(String::from(
+                        "loopback auto-trust requires an actual loopback peer; supply `--token` or enable tap-to-pair on Haven",
+                    ));
+                }
                 // Haven's `DEVICE` loopback binder (`127.0.0.1:8730`, e.g. over
                 // `adb forward` with `trustLoopbackEnabled == true`) completes
                 // `initialize` without minting a pairing token and permits
@@ -3181,7 +3284,7 @@ fn execute_handoff_to_peer(
         s.status.eq_ignore_ascii_case("connected")
             && s.chosen_session_name.as_deref() == Some(session_name)
     }) {
-        call_remote_tool(
+        let focus_result = call_remote_tool(
             url,
             bearer_token,
             rpc_seq.wrapping_add(1),
@@ -3189,6 +3292,16 @@ fn execute_handoff_to_peer(
             json!({ "sessionId": existing.session_id }),
             allow_lan,
         )?;
+        if extract_mcp_tool_json(&focus_result)?
+            .get("delivered")
+            .and_then(Value::as_bool)
+            != Some(true)
+        {
+            return Err(format!(
+                "focus_terminal_session was not delivered for session {}",
+                existing.session_id
+            ));
+        }
         return Ok(PeerHandoffSummary {
             action: String::from("focused"),
             peer_id: peer_id.to_owned(),
@@ -3228,7 +3341,7 @@ fn execute_handoff_to_peer(
         )?
     };
 
-    call_remote_tool_with_timeout(
+    let dispatched = call_remote_tool_with_timeout(
         url,
         bearer_token,
         rpc_seq.wrapping_add(2),
@@ -3240,15 +3353,71 @@ fn execute_handoff_to_peer(
         PAIRING_READ_TIMEOUT,
         allow_lan,
     )?;
+    if dispatched.get("dispatched").and_then(Value::as_bool) == Some(false) {
+        return Err(String::from("Haven refused connect_profile dispatch"));
+    }
 
-    Ok(PeerHandoffSummary {
-        action: String::from("connected"),
-        peer_id: peer_id.to_owned(),
-        peer_label: peer_label.to_owned(),
-        session_name: session_name.to_owned(),
-        haven_session_id: None,
-        profile_id: Some(profile_id),
-    })
+    // connect_profile only dispatches asynchronously. Wait for the intended
+    // connected session before claiming it is connected, then focus it and
+    // verify that the UI accepted the focus command.
+    let deadline = Instant::now() + PAIRING_READ_TIMEOUT;
+    loop {
+        thread::sleep(Duration::from_millis(250));
+        let sessions_raw = call_remote_tool(
+            url,
+            bearer_token,
+            rpc_seq.wrapping_add(3),
+            "list_sessions",
+            json!({}),
+            allow_lan,
+        )?;
+        let sessions_obj = extract_mcp_tool_json(&sessions_raw)?;
+        let live_sessions = parse_haven_sessions(&sessions_obj);
+        if let Some(existing) = live_sessions.iter().find(|s| {
+            s.status.eq_ignore_ascii_case("connected")
+                && s.chosen_session_name.as_deref() == Some(session_name)
+                && (s.profile_id.is_empty() || s.profile_id == profile_id)
+        }) {
+            let focus_result = call_remote_tool(
+                url,
+                bearer_token,
+                rpc_seq.wrapping_add(4),
+                "focus_terminal_session",
+                json!({ "sessionId": existing.session_id }),
+                allow_lan,
+            )?;
+            if extract_mcp_tool_json(&focus_result)?
+                .get("delivered")
+                .and_then(Value::as_bool)
+                != Some(true)
+            {
+                return Err(format!(
+                    "focus_terminal_session was not delivered for session {}",
+                    existing.session_id
+                ));
+            }
+            return Ok(PeerHandoffSummary {
+                action: String::from("connected"),
+                peer_id: peer_id.to_owned(),
+                peer_label: peer_label.to_owned(),
+                session_name: session_name.to_owned(),
+                haven_session_id: Some(existing.session_id.clone()),
+                profile_id: Some(profile_id),
+            });
+        }
+        if live_sessions.iter().any(|s| {
+            s.status.eq_ignore_ascii_case("error")
+                && s.chosen_session_name.as_deref() == Some(session_name)
+                && (s.profile_id.is_empty() || s.profile_id == profile_id)
+        }) {
+            return Err(format!("Haven failed to connect session {session_name}"));
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "timed out waiting for Haven session {session_name} to connect"
+            ));
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3415,6 +3584,119 @@ fn _assert_io_sync(_: io::Error) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::TcpListener;
+    use std::sync::atomic::AtomicBool;
+
+    struct OneByteStream;
+
+    impl Read for OneByteStream {
+        fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+            Ok(1)
+        }
+    }
+
+    impl Write for OneByteStream {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl ReadWrite for OneByteStream {
+        fn set_timeout_ms(&mut self, _ms: u64) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn deadline_stream_enforces_total_rpc_deadline() {
+        let mut live = DeadlineStream::new(
+            Box::new(OneByteStream),
+            Instant::now() + Duration::from_secs(60),
+        );
+        assert_eq!(live.read(&mut [0u8; 1]).unwrap(), 1);
+
+        let mut expired = DeadlineStream::new(Box::new(OneByteStream), Instant::now());
+        assert_eq!(
+            expired.read(&mut [0u8; 1]).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+    }
+
+    #[test]
+    fn stop_with_full_command_queue_and_stalled_rpc_completes() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let stop_server = Arc::new(AtomicBool::new(false));
+        let stop_cl = Arc::clone(&stop_server);
+        let server = thread::spawn(move || {
+            let mut first = true;
+            while !stop_cl.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        if first {
+                            first = false;
+                            thread::sleep(Duration::from_millis(8_500));
+                        }
+                        drop(stream);
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+
+        let peer = OutboundHavenPeer {
+            id: String::from("stuck"),
+            label: String::from("stuck"),
+            url: format!("http://{addr}/mcp"),
+            bearer_token: String::from("tok"),
+            inbound_notify_scope: InboundNotifyScope::HavenOnly,
+            paired_at: 1,
+            last_connected_at: None,
+            signing_secret_b64: None,
+            signing_key_id: None,
+        };
+        let mut handle = HavenPeerClientHandle::spawn(
+            vec![peer],
+            PeerPollConfig {
+                connected_interval: Duration::from_secs(60),
+                offline_initial_backoff: Duration::from_millis(50),
+                offline_max_backoff: Duration::from_millis(200),
+                allow_lan: false,
+            },
+        );
+        for i in 0..64 {
+            match handle.cmd_tx.try_send(PeerClientCommand::CallTool {
+                req_id: i,
+                peer_id: String::from("stuck"),
+                tool_name: String::from("get_app_info"),
+                arguments: json!({}),
+                reply_tx: None,
+            }) {
+                Ok(()) => {}
+                Err(mpsc::TrySendError::Full(_)) => break,
+                Err(mpsc::TrySendError::Disconnected(_)) => {
+                    panic!("worker stopped while filling queue")
+                }
+            }
+        }
+
+        let started = Instant::now();
+        handle.stop();
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "shutdown hung with a full queue and stalled RPC"
+        );
+        stop_server.store(true, Ordering::Relaxed);
+        server.join().unwrap();
+    }
 
     #[test]
     fn url_validation_allows_loopback_and_tunnels_and_refuses_public_internet() {
@@ -3557,8 +3839,11 @@ mod tests {
         use std::net::TcpListener;
 
         fn spawn_one_shot_mcp(app_info_authorized: bool) -> (String, thread::JoinHandle<()>) {
-            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            let addr = listener.local_addr().unwrap();
+            let listener = TcpListener::bind("0.0.0.0:0").unwrap();
+            let addr = SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::LOCALHOST),
+                listener.local_addr().unwrap().port(),
+            );
             let handle = thread::spawn(move || {
                 // Expect 2 requests: `initialize` (no pairingToken) then `tools/call` `get_app_info`.
                 for _ in 0..2 {
@@ -3671,6 +3956,33 @@ mod tests {
             .expect_err("server rejecting unauthenticated get_app_info must fail closed");
         j2.join().unwrap();
         assert!(err.contains("pairingToken"));
+
+        // The same unauthenticated response is not acceptable for a non-loopback
+        // peer: CGNAT/private routing alone cannot establish the loopback exception.
+        let (base_url, j3) = spawn_one_shot_mcp(true);
+        let non_loopback_url = base_url.replace("127.0.0.1", &crate::mux::local_hostname());
+        let err = run_pair_outbound(11, "not-loopback", &non_loopback_url, None, false, true)
+            .expect_err("non-loopback endpoint must not inherit loopback auto-trust");
+        assert!(err.contains("loopback"), "unexpected refusal: {err}");
+
+        // Complete the mock's expected second request so its thread exits cleanly.
+        if let Ok(mut stream) = TcpStream::connect(
+            base_url
+                .trim_start_matches("http://")
+                .split('/')
+                .next()
+                .unwrap(),
+        ) {
+            let body = r#"{"jsonrpc":"2.0","id":99,"method":"ping","params":{}}"#;
+            let request = format!(
+                "POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(request.as_bytes());
+            let _ = stream.flush();
+        }
+        j3.join().unwrap();
     }
 
     #[test]

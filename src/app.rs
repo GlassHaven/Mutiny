@@ -372,7 +372,7 @@ impl AppController {
         crate::i18n::set_language_pref(&resolved.language);
         let initial_allowlist =
             crate::http_mcp::IpAllowlist::parse_many(&resolved.http_allowed_ips)
-                .unwrap_or_else(|_| crate::http_mcp::IpAllowlist::allow_all());
+                .unwrap_or_else(|_| crate::http_mcp::IpAllowlist::deny_all());
         Rc::new(Self {
             workspace: RefCell::new(Workspace::new()),
             gtk_app: RefCell::new(None),
@@ -1033,6 +1033,9 @@ impl AppController {
         };
         if let Ok(list) = crate::http_mcp::IpAllowlist::parse_many(&active_ips) {
             self.inbound_access_policy.set_allowlist(list);
+        } else {
+            self.inbound_access_policy
+                .set_allowlist(crate::http_mcp::IpAllowlist::deny_all());
         }
         if let Some(gate) = self.pairing_gate.borrow().as_ref() {
             let allow = !self.cli_no_http_pair.get() && self.config.borrow().allow_http_pairing;
@@ -1788,7 +1791,7 @@ impl AppController {
         Ok(())
     }
 
-    pub fn revoke_peer(&self, id_or_label: &str) -> Result<(), String> {
+    pub fn revoke_peer(self: &Rc<Self>, id_or_label: &str) -> Result<(), String> {
         let target = id_or_label.trim();
         if target.is_empty() {
             return Err(String::from("peer id or label must not be empty"));
@@ -1825,6 +1828,18 @@ impl AppController {
                 }
             }
             *carriers = kept;
+        }
+        let revoked_pending: Vec<u64> = self
+            .pending_consents
+            .borrow()
+            .iter()
+            .filter(|c| revoked_identities.contains(&c.peer))
+            .map(|c| c.id)
+            .collect();
+        for id in revoked_pending {
+            // Revocation is also a consent decision: deny the parked request now,
+            // so a delayed valid signature cannot execute it or mint a new grant.
+            self.resolve_consent(id, ConsentResolution::Deny);
         }
         for ident in revoked_identities {
             self.session_approved_clients.borrow_mut().remove(&ident);
@@ -6074,6 +6089,7 @@ impl AppController {
                                 shade_status: None,
                                 status: status.clone(),
                             };
+                            let previous_outbound = self.peer_store.borrow().outbound_peers.clone();
                             let save_res = {
                                 let mut store = self.peer_store.borrow_mut();
                                 store
@@ -6094,6 +6110,13 @@ impl AppController {
                                     }
                                 }
                                 Err(err) => {
+                                    // A failed durable write must not leave a newly
+                                    // trusted peer active in memory or in the worker.
+                                    self.peer_store.borrow_mut().outbound_peers =
+                                        previous_outbound.clone();
+                                    if let Some(client) = self.peer_client.borrow().as_ref() {
+                                        let _ = client.set_peers(previous_outbound);
+                                    }
                                     let msg = format!("failed to persist peers.json: {err}");
                                     if let Some(mut stream) = reply_stream {
                                         let _ = write_response(&mut stream, &IpcResponse::err(msg));
@@ -6117,6 +6140,13 @@ impl AppController {
                     let reply_stream = self.pending_pair_replies.borrow_mut().remove(&req_id);
                     match result {
                         Ok((peer_id, secret_b64, key_id)) => {
+                            let previous_signing = self
+                                .peer_store
+                                .borrow()
+                                .outbound_peers
+                                .iter()
+                                .find(|p| p.id == peer_id)
+                                .map(|p| (p.signing_secret_b64.clone(), p.signing_key_id.clone()));
                             let mut updated_peers_opt = None;
                             let mut summary_opt = None;
                             let save_res = {
@@ -6191,6 +6221,17 @@ impl AppController {
                                     }
                                 }
                                 Err(err) => {
+                                    if let Some((secret, key)) = previous_signing {
+                                        let mut store = self.peer_store.borrow_mut();
+                                        if let Some(entry) = store
+                                            .outbound_peers
+                                            .iter_mut()
+                                            .find(|p| p.id == peer_id)
+                                        {
+                                            entry.signing_secret_b64 = secret;
+                                            entry.signing_key_id = key;
+                                        }
+                                    }
                                     if let Some(mut stream) = reply_stream {
                                         let _ = write_response(&mut stream, &IpcResponse::err(err));
                                     } else {

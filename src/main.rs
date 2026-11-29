@@ -1042,14 +1042,15 @@ fn run_gui_app(
             }
         }
 
-        let mut valid_cli_ips = Vec::new();
-        for raw_ip in &http.allowed_ips {
-            match http_mcp::IpPrefix::parse(raw_ip) {
-                Ok(_) => valid_cli_ips.push(raw_ip.trim().to_owned()),
-                Err(err) => eprintln!("warning: ignoring --http-allow-ip {raw_ip:?}: {err}"),
-            }
-        }
-        controller.set_cli_http_security(http.no_pair, valid_cli_ips);
+        // Preserve every entry for the centralized allowlist parser. Invalid
+        // entries must fail closed there, never degrade into allow-all.
+        let cli_ips: Vec<String> = http
+            .allowed_ips
+            .iter()
+            .map(|entry| entry.trim().to_owned())
+            .filter(|entry| !entry.is_empty())
+            .collect();
+        controller.set_cli_http_security(http.no_pair, cli_ips);
 
         let pairing_gate = if http.no_pair {
             None

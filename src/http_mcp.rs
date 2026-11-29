@@ -185,6 +185,14 @@ impl IpAllowlist {
         }
     }
 
+    pub fn deny_all() -> Self {
+        // Deliberately unsatisfiable: IPv4-mapped and native addresses can never
+        // match this prefix. Used when a configured filter is invalid.
+        Self {
+            prefixes: vec![IpPrefix::V4 { net: 1, mask: 0 }],
+        }
+    }
+
     pub fn parse_many<S: AsRef<str>>(items: &[S]) -> Result<Self, String> {
         if items.is_empty() {
             return Ok(Self::allow_all());

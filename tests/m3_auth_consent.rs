@@ -1147,6 +1147,155 @@ fn first_human_wins_race_local_decision_beats_inflight_remote_and_remote_hides_g
 }
 
 #[test]
+fn revoking_inbound_peer_cancels_pending_consent_before_delayed_approval() {
+    let dir = temp_dir("revoke-pending-consent");
+    let op_sock = dir.join("mutiny.sock");
+    let ag_sock = dir.join("mutiny-agent.sock");
+    let peer_sock = dir.join("mutiny-peer.sock");
+    let session_path = dir.join("session.json");
+    let inbound_token = "inbound-revocation-test-token";
+    let inbound_peer_id = "cli-remote";
+    let cfg_path = dir.join("config.toml");
+    std::fs::write(
+        &cfg_path,
+        "[peer]\nrelay_unfocused_consent = true\nunfocused_grace_ms = 10\n",
+    )
+    .unwrap();
+
+    let mock = MockHavenM32::spawn();
+    mock.state
+        .lock()
+        .unwrap()
+        .consent_queue
+        .push_back(MockConsentBehavior::DelayedSession(Duration::from_millis(
+            350,
+        )));
+
+    let (stop_tx, stop_rx) = mpsc::channel::<()>();
+    let (ready_tx, ready_rx) = mpsc::channel::<SocketAddr>();
+    let (grants_q_tx, grants_q_rx) = mpsc::channel::<mpsc::Sender<Vec<String>>>();
+    let op_cl = op_sock.clone();
+    let ag_cl = ag_sock.clone();
+    let peer_cl = peer_sock.clone();
+    let session_cl = session_path.clone();
+    let ctrl_dir = dir.clone();
+
+    let server = thread::spawn(move || {
+        let ctrl = AppController::with_config(
+            Some((String::from("/bin/sh"), Vec::new())),
+            ctrl_dir.join("audit.jsonl"),
+            cfg_path,
+            Overrides::default(),
+        );
+        ctrl.set_force_window_focused_for_test(Some(false));
+        ctrl.set_session_path(session_cl);
+        ctrl.start_ipc_listener(&op_cl).unwrap();
+        ctrl.start_agent_listener(&ag_cl, ConsentMode::Ask).unwrap();
+        ctrl.start_http_peer_listener(&peer_cl, inbound_token, "remote", ConsentMode::Ask)
+            .unwrap();
+        ctrl.create_window(None).unwrap();
+
+        let mut http = http_mcp::spawn_pairable(
+            "127.0.0.1:0".parse().unwrap(),
+            ctrl.inbound_peer_table(),
+            None,
+        )
+        .unwrap();
+        ready_tx.send(http.local_addr).unwrap();
+
+        while stop_rx.try_recv().is_err() {
+            ctrl.poll_once();
+            if let Ok(reply) = grants_q_rx.try_recv() {
+                let _ = reply.send(ctrl.session_grants());
+            }
+            thread::sleep(Duration::from_millis(4));
+        }
+        http.stop();
+        ctrl.shutdown_ipc();
+    });
+
+    thread::sleep(Duration::from_millis(50));
+    send_request(
+        &op_sock,
+        &IpcRequest::PairHaven {
+            label: String::from("pixel"),
+            url: format!("http://{}/mcp", mock.addr),
+            token: Some(String::from(TEST_BEARER_TOKEN)),
+            enroll_signer: true,
+        },
+        Duration::from_secs(5),
+    )
+    .unwrap();
+    let http_addr = ready_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+    // This inbound Ask request is relayed to the mock Haven signer and parked
+    // while its signed approval is deliberately delayed.
+    let caller = thread::spawn(move || {
+        raw_http_post(
+            http_addr,
+            Some(inbound_token),
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 77,
+                "method": "tools/call",
+                "params": { "name": "save_session", "arguments": {} }
+            })
+            .to_string(),
+        )
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline && mock.consent_hits.load(Ordering::SeqCst) == 0 {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(mock.consent_hits.load(Ordering::SeqCst), 1);
+
+    // Revoke the inbound identity while its request is still pending. The
+    // delayed valid signature must not execute the parked write.
+    let revoked = send_request(
+        &op_sock,
+        &IpcRequest::RevokePeer {
+            id_or_label: String::from(inbound_peer_id),
+        },
+        Duration::from_secs(5),
+    )
+    .unwrap();
+    assert!(
+        matches!(revoked, IpcResponse::Ok { .. }),
+        "revoke failed: {revoked:?}"
+    );
+
+    let (_, body) = caller.join().unwrap();
+    let response: Value = serde_json::from_str(&body).unwrap_or_else(|_| json!({ "raw": body }));
+    let failed =
+        response["result"]["isError"].as_bool().unwrap_or(false) || response.get("error").is_some();
+    assert!(
+        failed,
+        "revoked peer's parked request still succeeded: {response}"
+    );
+
+    // Allow the delayed approval to arrive. It must find no live pending action
+    // and must not create a session grant or write the session bundle.
+    thread::sleep(Duration::from_millis(450));
+    assert!(
+        !session_path.exists(),
+        "revoked peer's delayed approval wrote the session bundle"
+    );
+    let (g_tx, g_rx) = mpsc::channel();
+    grants_q_tx.send(g_tx).unwrap();
+    let grants = g_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(
+        grants.is_empty(),
+        "revoked peer received a session grant: {grants:?}"
+    );
+
+    let _ = stop_tx.send(());
+    server.join().unwrap();
+    drop(mock);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn gtk_haven_auth_bar_and_send_to_haven_consent_dismissal_work_under_xvfb() {
     let has_display = std::env::var("DISPLAY").is_ok_and(|d| !d.is_empty())
         || std::env::var("WAYLAND_DISPLAY").is_ok_and(|d| !d.is_empty());
