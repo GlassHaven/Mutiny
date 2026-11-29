@@ -289,6 +289,90 @@ fn write_fake_tmux(path: &std::path::Path, script_body: &str) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+fn beacon_controller(dir: &std::path::Path, display_action: &str) -> Rc<AppController> {
+    let fake_tmux = dir.join("fake-tmux-beacon");
+    write_fake_tmux(
+        &fake_tmux,
+        &format!(
+            "#!/bin/sh\n\
+             case \"$*\" in\n\
+               *display-message*)\n\
+                 {display_action}\n\
+                 ;;\n\
+               *set-option*)\n\
+                 exit 0\n\
+                 ;;\n\
+               *)\n\
+                 exec /bin/cat\n\
+                 ;;\n\
+             esac\n"
+        ),
+    );
+    let mut cfg = Config::default();
+    cfg.sessions.tmux_program = fake_tmux.display().to_string();
+    cfg.sessions.tmux_socket = Some(dir.join("isolated-tmux.sock").display().to_string());
+    cfg.sessions.discovery_timeout_ms = 200;
+    let cfg_path = dir.join("config.toml");
+    std::fs::write(&cfg_path, to_toml(&cfg).unwrap()).unwrap();
+    let ctrl = AppController::with_config(
+        Some((String::from("/bin/cat"), Vec::new())),
+        dir.join("audit.jsonl"),
+        cfg_path,
+        Overrides::default(),
+    );
+    let (win_id, _, _) = ctrl.create_window(None).unwrap();
+    ctrl.open_session(
+        MuxKind::Tmux,
+        "shared-beacon",
+        None,
+        SessionMode::Tab,
+        Some(win_id),
+        None,
+    )
+    .unwrap();
+    ctrl
+}
+
+fn wait_for_beacon(ctrl: &Rc<AppController>) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while ctrl.shared_beacon_in_flight() && Instant::now() < deadline {
+        ctrl.poll_once();
+        thread::sleep(Duration::from_millis(5));
+    }
+    !ctrl.shared_beacon_in_flight()
+}
+
+#[test]
+fn shared_tmux_beacon_times_out_and_reaps_a_hung_tmux_child() {
+    let dir = temp_dir("beacon-timeout");
+    let ctrl = beacon_controller(&dir, "exec /bin/sleep 60");
+
+    ctrl.poll_once();
+    assert!(ctrl.shared_beacon_in_flight());
+    let finished = wait_for_beacon(&ctrl);
+    ctrl.shutdown_ipc();
+    assert!(
+        finished,
+        "a hung tmux display-message must be killed and reaped after the beacon deadline"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn shared_tmux_beacon_surfaces_a_valid_haven_offer() {
+    let dir = temp_dir("beacon-offer");
+    let ctrl = beacon_controller(&dir, "printf 'https://127.0.0.1:8730/mcp\\tPixel\\n'");
+
+    ctrl.poll_once();
+    assert!(wait_for_beacon(&ctrl));
+    let offer = ctrl.active_shared_pair_offer().expect("pairing offer");
+    assert_eq!(offer.url, "https://127.0.0.1:8730/mcp");
+    assert_eq!(offer.label, "Pixel");
+    assert_eq!(offer.session_name, "shared-beacon");
+    ctrl.shutdown_ipc();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn send_ipc_async(sock: &std::path::Path, req: IpcRequest) -> JoinHandle<IpcResponse> {
     let sock = sock.to_path_buf();
     thread::spawn(move || send_request(&sock, &req, Duration::from_secs(5)).expect("IPC request"))

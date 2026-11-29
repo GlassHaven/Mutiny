@@ -178,7 +178,100 @@ pub struct PendingInboundPairing {
 /// a local `tmux` server where an unpaired Haven instance is also attached.
 /// Never auto-pairs silently; the user must explicitly click Pair (and approve
 /// on Haven).
-type SharedBeaconRx = std::sync::mpsc::Receiver<Option<(String, String, String)>>;
+/// One tick-polled shared-beacon command sequence. Like discovery, this never
+/// uses a worker thread: pane spawning mutates the process environment, so a
+/// concurrent `Command::output` could race `environ` and hang the GTK loop's
+/// only discovery path. The same total deadline covers every stage.
+struct PendingSharedBeacon {
+    program: String,
+    socket: Option<String>,
+    advertise_url: Option<String>,
+    advertise_label: String,
+    session_name: String,
+    step: u8,
+    child: std::process::Child,
+    out: Vec<u8>,
+    err: Vec<u8>,
+    deadline: Instant,
+    killed: bool,
+}
+
+impl PendingSharedBeacon {
+    fn spawn(
+        program: String,
+        socket: Option<String>,
+        advertise_url: Option<String>,
+        advertise_label: String,
+        session_name: String,
+        step: u8,
+        deadline: Instant,
+    ) -> io::Result<Self> {
+        let mut cmd = Command::new(&program);
+        if let Some(ref sock) = socket {
+            cmd.arg("-S").arg(sock);
+        }
+        match step {
+            0 => {
+                let url = advertise_url.as_deref().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "missing beacon advertise URL")
+                })?;
+                cmd.args(["set-option", "-gq", "@mutiny_mcp_url", url]);
+            }
+            1 => {
+                cmd.args(["set-option", "-gq", "@mutiny_mcp_label", &advertise_label]);
+            }
+            2 => {
+                cmd.args([
+                    "display-message",
+                    "-p",
+                    crate::mux::TMUX_HAVEN_BEACON_FORMAT,
+                ]);
+            }
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid beacon command stage",
+                ));
+            }
+        }
+        let child = cmd
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        if let Some(out) = child.stdout.as_ref() {
+            set_nonblocking(out.as_raw_fd());
+        }
+        if let Some(err) = child.stderr.as_ref() {
+            set_nonblocking(err.as_raw_fd());
+        }
+        Ok(Self {
+            program,
+            socket,
+            advertise_url,
+            advertise_label,
+            session_name,
+            step,
+            child,
+            out: Vec::new(),
+            err: Vec::new(),
+            deadline,
+            killed: false,
+        })
+    }
+
+    fn next_stage(&self) -> io::Result<Self> {
+        Self::spawn(
+            self.program.clone(),
+            self.socket.clone(),
+            self.advertise_url.clone(),
+            self.advertise_label.clone(),
+            self.session_name.clone(),
+            self.step + 1,
+            self.deadline,
+        )
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SharedPairOffer {
@@ -212,7 +305,7 @@ pub struct AppController {
     shared_pair_offer: RefCell<Option<SharedPairOffer>>,
     dismissed_pair_offers: RefCell<HashSet<String>>,
     last_shared_beacon_sync: Cell<Option<Instant>>,
-    shared_beacon_rx: RefCell<Option<SharedBeaconRx>>,
+    shared_beacon_job: RefCell<Option<PendingSharedBeacon>>,
     pairing_gate: RefCell<Option<crate::http_mcp::PairingGate>>,
     pairing_rx: RefCell<Option<std::sync::mpsc::Receiver<PairingRequest>>>,
     pending_pairing: RefCell<Option<PendingInboundPairing>>,
@@ -393,7 +486,7 @@ impl AppController {
             shared_pair_offer: RefCell::new(None),
             dismissed_pair_offers: RefCell::new(HashSet::new()),
             last_shared_beacon_sync: Cell::new(None),
-            shared_beacon_rx: RefCell::new(None),
+            shared_beacon_job: RefCell::new(None),
             pairing_gate: RefCell::new(None),
             pairing_rx: RefCell::new(None),
             pending_pairing: RefCell::new(None),
@@ -833,6 +926,11 @@ impl AppController {
         self.shared_pair_offer.borrow().clone()
     }
 
+    /// Whether a shared-tmux beacon probe is still running or awaiting reaping.
+    pub fn shared_beacon_in_flight(&self) -> bool {
+        self.shared_beacon_job.borrow().is_some()
+    }
+
     /// Evaluate a non-secret Haven beacon observed on a shared tmux session.
     /// Returns `true` if a new offer was surfaced. Never auto-pairs silently.
     pub fn evaluate_shared_haven_beacon(&self, url: &str, label: &str, session_name: &str) -> bool {
@@ -915,21 +1013,60 @@ impl AppController {
 
     /// Periodically advertise Mutiny's non-secret `--http-bind` URL onto shared
     /// local `tmux` sessions and check for an unpaired Haven's `@haven_mcp_url`
-    /// beacon without blocking the GTK main thread.
+    /// beacon without blocking the GTK main thread or spawning a worker thread.
     fn poll_shared_tmux_beacon(&self) {
-        let finished = {
-            let rx_ref = self.shared_beacon_rx.borrow();
-            rx_ref.as_ref().and_then(|rx| rx.try_recv().ok())
-        };
-        if let Some(result) = finished {
-            *self.shared_beacon_rx.borrow_mut() = None;
-            if let Some((url, label, session_name)) = result
-                && self.evaluate_shared_haven_beacon(&url, &label, &session_name)
-            {
-                self.refresh_all_chrome_bars();
+        let mut result = None;
+        let mut budget = DISCOVERY_BYTES_PER_TICK;
+        {
+            let mut slot = self.shared_beacon_job.borrow_mut();
+            let mut next_job = None;
+            let mut clear_job = false;
+            if let Some(job) = slot.as_mut() {
+                if let Some(out) = job.child.stdout.as_mut() {
+                    drain_bounded(out, &mut job.out, &mut budget);
+                }
+                if let Some(err) = job.child.stderr.as_mut() {
+                    drain_bounded(err, &mut job.err, &mut budget);
+                }
+                if !job.killed && Instant::now() >= job.deadline {
+                    let _ = job.child.kill();
+                    job.killed = true;
+                }
+                let status = match job.child.try_wait() {
+                    Ok(status) => status,
+                    Err(_) => {
+                        clear_job = true;
+                        None
+                    }
+                };
+                if let Some(status) = status {
+                    if job.step < 2 && !job.killed && Instant::now() < job.deadline {
+                        match job.next_stage() {
+                            Ok(next) => next_job = Some(next),
+                            Err(_) => clear_job = true,
+                        }
+                    } else {
+                        clear_job = true;
+                        if job.step == 2 && !job.killed && status.success() {
+                            let text = String::from_utf8_lossy(&job.out);
+                            result = crate::mux::parse_shared_peer_beacon(&text)
+                                .map(|(url, label)| (url, label, job.session_name.clone()));
+                        }
+                    }
+                }
+            }
+            if let Some(next) = next_job {
+                *slot = Some(next);
+            } else if clear_job {
+                *slot = None;
             }
         }
-        if self.shared_beacon_rx.borrow().is_some() {
+        if let Some((url, label, session_name)) = result
+            && self.evaluate_shared_haven_beacon(&url, &label, &session_name)
+        {
+            self.refresh_all_chrome_bars();
+        }
+        if self.shared_beacon_job.borrow().is_some() {
             return;
         }
         let now = Instant::now();
@@ -951,11 +1088,12 @@ impl AppController {
             return;
         };
         self.last_shared_beacon_sync.set(Some(now));
-        let (tmux_program, tmux_socket) = {
+        let (tmux_program, tmux_socket, timeout_ms) = {
             let cfg = self.config.borrow();
             (
                 cfg.sessions.tmux_program.clone(),
                 cfg.sessions.tmux_socket.clone(),
+                cfg.discovery_timeout_ms,
             )
         };
         let advertise_url = if self.is_http_pairing_enabled().unwrap_or(false) {
@@ -963,41 +1101,17 @@ impl AppController {
         } else {
             None
         };
-        let advertise_label = crate::mux::local_hostname();
-        let (tx, rx) = std::sync::mpsc::channel();
-        *self.shared_beacon_rx.borrow_mut() = Some(rx);
-        std::thread::spawn(move || {
-            let build_cmd = || {
-                let mut cmd = std::process::Command::new(&tmux_program);
-                if let Some(ref sock) = tmux_socket {
-                    cmd.arg("-S").arg(sock);
-                }
-                cmd
-            };
-            if let Some(ref url) = advertise_url {
-                let _ = build_cmd()
-                    .args(["set-option", "-gq", "@mutiny_mcp_url", url])
-                    .output();
-                let _ = build_cmd()
-                    .args(["set-option", "-gq", "@mutiny_mcp_label", &advertise_label])
-                    .output();
-            }
-            let out = build_cmd()
-                .args([
-                    "display-message",
-                    "-p",
-                    crate::mux::TMUX_HAVEN_BEACON_FORMAT,
-                ])
-                .output();
-            let parsed = out.ok().and_then(|o| {
-                if !o.status.success() {
-                    return None;
-                }
-                let txt = String::from_utf8_lossy(&o.stdout);
-                crate::mux::parse_shared_peer_beacon(&txt).map(|(u, l)| (u, l, session_name))
-            });
-            let _ = tx.send(parsed);
-        });
+        let first_step = if advertise_url.is_some() { 0 } else { 2 };
+        let job = PendingSharedBeacon::spawn(
+            tmux_program,
+            tmux_socket,
+            advertise_url,
+            crate::mux::local_hostname(),
+            session_name,
+            first_step,
+            now + Duration::from_millis(timeout_ms),
+        );
+        *self.shared_beacon_job.borrow_mut() = job.ok();
     }
 
     pub fn cycle_tab(self: &Rc<Self>, win_id: WindowId, forward: bool) -> bool {
@@ -3723,6 +3837,10 @@ impl AppController {
     /// Kills and reaps any outstanding discovery or mux command child.
     /// `Child::drop` does neither, so leaving them would leak zombies.
     fn shutdown_discoveries(&self) {
+        if let Some(mut job) = self.shared_beacon_job.borrow_mut().take() {
+            let _ = job.child.kill();
+            let _ = job.child.wait();
+        }
         self.discovery_queue.borrow_mut().clear();
         let jobs = std::mem::take(&mut *self.discovery_jobs.borrow_mut());
         for mut job in jobs {
