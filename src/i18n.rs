@@ -109,6 +109,30 @@ static STORE: OnceLock<CatalogStore> = OnceLock::new();
 /// Active locale index into `SUPPORTED_LOCALES` (0 = `"en"`).
 static ACTIVE_IDX: AtomicUsize = AtomicUsize::new(0);
 
+#[cfg(test)]
+std::thread_local! {
+    /// Isolates `cargo test --lib` worker threads so concurrent `AppController`
+    /// construction cannot clobber a locale-switching test (or vice versa).
+    static TEST_ACTIVE_IDX: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn current_idx() -> usize {
+    #[cfg(test)]
+    {
+        TEST_ACTIVE_IDX.with(std::cell::Cell::get)
+    }
+    #[cfg(not(test))]
+    {
+        ACTIVE_IDX.load(Ordering::Relaxed)
+    }
+}
+
+fn set_current_idx(idx: usize) {
+    ACTIVE_IDX.store(idx, Ordering::Relaxed);
+    #[cfg(test)]
+    TEST_ACTIVE_IDX.with(|c| c.set(idx));
+}
+
 fn store() -> &'static CatalogStore {
     STORE.get_or_init(|| {
         let mut tables = Vec::with_capacity(RAW_CATALOGS.len());
@@ -180,7 +204,7 @@ pub fn set_language_pref(pref: &str) -> &'static str {
         parse_locale_code(trimmed).unwrap_or("en")
     };
     let idx = index_of(code);
-    ACTIVE_IDX.store(idx, Ordering::Relaxed);
+    set_current_idx(idx);
     if gtk4::is_initialized_main_thread() {
         let dir = if SUPPORTED_LOCALES[idx].rtl {
             gtk4::TextDirection::Rtl
@@ -194,18 +218,18 @@ pub fn set_language_pref(pref: &str) -> &'static str {
 
 /// Currently active locale code (e.g. `"en"`, `"ja"`, `"ar"`).
 pub fn active_locale() -> &'static str {
-    SUPPORTED_LOCALES[ACTIVE_IDX.load(Ordering::Relaxed)].code
+    SUPPORTED_LOCALES[current_idx()].code
 }
 
 /// True when the active locale is right-to-left (Arabic).
 pub fn is_rtl() -> bool {
-    SUPPORTED_LOCALES[ACTIVE_IDX.load(Ordering::Relaxed)].rtl
+    SUPPORTED_LOCALES[current_idx()].rtl
 }
 
 /// Look up a translated UI string by key, falling back to English if absent.
 pub fn tr(key: &str) -> &'static str {
     let s = store();
-    let idx = ACTIVE_IDX.load(Ordering::Relaxed);
+    let idx = current_idx();
     if let Some(val) = s.tables.get(idx).and_then(|t| t.get(key)) {
         return val.as_str();
     }

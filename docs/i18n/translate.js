@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  var REPO = "GlassOnTin/mutiny", BRANCH = "main", RENDER_CAP = 800;
+  var REPO = "GlassHaven/Mutiny", BRANCH = "main", RENDER_CAP = 800;
 
   var LOCALE_NAMES = {
     ar: "Arabic · العربية", bn: "Bengali · বাংলা", de: "German · Deutsch",

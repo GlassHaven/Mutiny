@@ -14,7 +14,7 @@ Doc style: VISION.md follows the structure of Haven's `~/Code/Haven/VISION.md` (
 
 ```bash
 cargo build                              # requires GTK 4.22+ dev libs (pkg-config gtk4)
-cargo test                               # 241 tests: 125 unit + 7 config + 12 e2e + 7 http + 17 m3 + 10 mux + 5 menuia + 8 manage + 4 mouse + 3 quick + 1 sessmenu + 1 restoregui + 1 settings + 4 policy + 1 tabact + 4 smoke + 1 picker + 1 tabstrip + 1 appicon + 1 agenticon + 1 cursor + 1 damage + 1 ime + 5 graphics + 5 osc777 + 2 ratios + 4 session + 1 shell + 7 queries
+cargo test                               # 263 tests across unit and headless/Xvfb integration suites
 cargo test --test e2e_ipc_pty            # integration only (live PTYs, carriers, audit, MCP)
 cargo test --test http_mcp_carrier       # HTTP carrier: pairing refusal, never-Operator, observe-only
 cargo test --test mux_sessions           # session discovery/attach (private tmux sockets; skips without tmux)
@@ -425,6 +425,4 @@ These look closer to done than they are:
 - **The HTTP MCP carrier is a slice.** No SSE, session management, or DELETE. Requests are stateless, so `initialize`'s client name does not persist. Identity, session grants, and consent mode are all per token. Driven end to end from Haven on a phone over an SSH local forward: unpaired 401, paired 200, a command sent and its output read back, `spawn_pane` and `present_notice` accepted, and both Act verbs denied when the carrier was pinned to `observe-only`. Also driven over a real WireGuard tunnel with the listener bound to the workstation's WG address, so both named transports are exercised.
 - **Drag gesture wiring is untested.** The model operations and the divider write-back are tested; synthesizing a real drag needs a seat and compositor.
 - **Tests skip when prerequisites are absent.** CI installs fish and asserts `fish --version`, and runs under Xvfb with CJK/emoji fonts, so the fish, IME, and graphics render tests execute there. Locally the fish test needs `MUTINY_TEST_FISH` or fish on PATH, and the GTK tests need a display.
-- **The release workflow is unexercised.** `.github/workflows/release.yml` is tag-triggered and gated on CI, but no tag has been pushed.
-
-CI itself runs green on GitHub at `GlassOnTin/mutiny` (public, AGPL-3.0-or-later): fmt, clippy, the displayless suite, the suite under Xvfb, and a release build in an Arch container, with cargo caching keyed on rustc and GTK versions. `./scripts/ci.sh` runs the same checks locally. It sets `WAYLAND_DISPLAY=` and `DISPLAY=` empty rather than unsetting them: unsetting makes GTK fall back to the default `wayland-0` socket and connect to the user's session, which is not displayless.
+CI and the tag-triggered release workflow (`.github/workflows/release.yml`, exercised on `v0.1.0` and `v1.0.0`) run green on GitHub at `GlassHaven/Mutiny` (public, AGPL-3.0-or-later): fmt, clippy, i18n checks, the displayless suite, the suite under Xvfb, and a release build in an Arch container, with cargo caching keyed on rustc and GTK versions. `./scripts/ci.sh` runs the same checks locally. It sets `WAYLAND_DISPLAY=` and `DISPLAY=` empty rather than unsetting them: unsetting makes GTK fall back to the default `wayland-0` socket and connect to the user's session, which is not displayless.
