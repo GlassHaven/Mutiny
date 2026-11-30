@@ -86,8 +86,10 @@ jobs:
           set -eu
           ./scripts/check-i18n-hardcoded.sh
           python3 scripts/check-i18n-coverage.py
+          cp docs/i18n/strings.json /tmp/strings.json.before
           python3 scripts/i18n_export.py
-          git diff --exit-code -- docs/i18n/strings.json
+          diff -u /tmp/strings.json.before docs/i18n/strings.json
+          rm -f /tmp/strings.json.before
 
       - name: Format
         run: cargo fmt --check
