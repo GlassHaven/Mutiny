@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Restoring must produce real windows, not just a populated model.
 //!
 //! The bug this guards: restore ran before `attach_gtk_app`, so

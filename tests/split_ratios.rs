@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Split ratio application and drag write-back. Needs GTK, so it skips without
 //! a display; CI runs it under Xvfb. All GTK work stays in one test function
 //! because libtest spawns a thread per test and GTK requires a single thread.

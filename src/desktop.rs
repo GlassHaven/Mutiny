@@ -88,7 +88,7 @@ pub fn data_home() -> PathBuf {
     {
         return PathBuf::from(dir);
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| String::from("."));
+    let home = crate::sys::user_home_dir().unwrap_or_else(|| String::from("."));
     PathBuf::from(home).join(".local").join("share")
 }
 
@@ -98,7 +98,7 @@ fn cache_home() -> PathBuf {
     {
         return PathBuf::from(dir);
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| String::from("."));
+    let home = crate::sys::user_home_dir().unwrap_or_else(|| String::from("."));
     PathBuf::from(home).join(".cache")
 }
 
@@ -218,14 +218,174 @@ pub struct InstallReport {
     pub desktop: Option<PathBuf>,
 }
 
-/// Installs the icons and the desktop entry under the user's data home.
-/// Idempotent: unchanged files are left alone.
+/// Resolves the launcher executable path for `mutiny install-desktop`. When
+/// invoked from inside a mounted AppImage, `APPIMAGE` holds the persistent
+/// outer `.AppImage` file whereas `current_exe()` points into the temporary
+/// `/tmp/.mount_*` directory (or bundled `ld-linux`), so `APPIMAGE` wins.
+pub fn resolve_install_exec(appimage_env: Option<&std::ffi::OsStr>) -> io::Result<PathBuf> {
+    if let Some(raw) = appimage_env
+        && !raw.is_empty()
+    {
+        return Ok(PathBuf::from(raw));
+    }
+    std::env::current_exe()
+}
+
+/// Installs the icons and the desktop entry under the user's data home (or
+/// `~/Applications/Mutiny.app` on macOS). Idempotent: unchanged files are left
+/// alone.
 pub fn install() -> io::Result<InstallReport> {
-    let root = data_home();
-    let icons = write_icons(&root)?;
-    let exec = std::env::current_exe()?;
+    let appimage = std::env::var_os("APPIMAGE");
+    let exec = resolve_install_exec(appimage.as_deref())?;
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var("HOME").unwrap_or_else(|_| String::from("."));
+        let apps_dir = PathBuf::from(home).join("Applications");
+        return install_macos_app(&apps_dir, &exec);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let root = data_home();
+        install_into(&root, &exec)
+    }
+}
+
+/// Builds a valid Apple `.icns` icon container from the embedded 128, 256, and
+/// 512 px PNG assets (`ic07`, `ic08`, `ic09` atoms, supported by macOS 10.7+).
+pub fn build_icns_bytes() -> Vec<u8> {
+    let chunks: [(&[u8; 4], &[u8]); 3] =
+        [(b"ic07", PNG_128), (b"ic08", PNG_256), (b"ic09", PNG_512)];
+    let total_len: u32 = 8 + chunks
+        .iter()
+        .map(|(_, data)| 8 + data.len() as u32)
+        .sum::<u32>();
+    let mut out = Vec::with_capacity(total_len as usize);
+    out.extend_from_slice(b"icns");
+    out.extend_from_slice(&total_len.to_be_bytes());
+    for (tag, data) in chunks {
+        let atom_len = 8 + data.len() as u32;
+        out.extend_from_slice(tag);
+        out.extend_from_slice(&atom_len.to_be_bytes());
+        out.extend_from_slice(data);
+    }
+    out
+}
+
+/// Builds a valid Windows `.ico` icon container from the embedded 16, 32, 48,
+/// 64, and 256 px PNG frames (PNG-in-ICO format, supported since Windows Vista).
+pub fn build_ico_bytes() -> Vec<u8> {
+    let frames: [(u8, &[u8]); 5] = [
+        (16, PNG_16),
+        (32, PNG_32),
+        (48, PNG_48),
+        (64, PNG_64),
+        (0, PNG_256), // 0 encodes 256 px in ICONDIRENTRY
+    ];
+    let count = frames.len() as u16;
+    let header_len = 6 + (frames.len() * 16);
+    let total_len = header_len + frames.iter().map(|(_, b)| b.len()).sum::<usize>();
+    let mut out = Vec::with_capacity(total_len);
+    out.extend_from_slice(&0u16.to_le_bytes()); // reserved
+    out.extend_from_slice(&1u16.to_le_bytes()); // type = 1 (ICO)
+    out.extend_from_slice(&count.to_le_bytes());
+
+    let mut offset = header_len as u32;
+    for (dim, data) in frames {
+        let size = data.len() as u32;
+        out.push(dim); // width
+        out.push(dim); // height
+        out.push(0); // palette colors
+        out.push(0); // reserved
+        out.extend_from_slice(&1u16.to_le_bytes()); // color planes
+        out.extend_from_slice(&32u16.to_le_bytes()); // bits per pixel
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&offset.to_le_bytes());
+        offset += size;
+    }
+    for (_, data) in frames {
+        out.extend_from_slice(data);
+    }
+    out
+}
+
+/// Generates macOS `Contents/Info.plist` for `Mutiny.app`.
+pub fn macos_info_plist(version: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+         <plist version=\"1.0\">\n\
+         <dict>\n\
+           <key>CFBundleDevelopmentRegion</key>\n\
+           <string>en</string>\n\
+           <key>CFBundleDisplayName</key>\n\
+           <string>Mutiny</string>\n\
+           <key>CFBundleExecutable</key>\n\
+           <string>mutiny</string>\n\
+           <key>CFBundleIconFile</key>\n\
+           <string>Mutiny.icns</string>\n\
+           <key>CFBundleIdentifier</key>\n\
+           <string>{APP_ID}</string>\n\
+           <key>CFBundleInfoDictionaryVersion</key>\n\
+           <string>6.0</string>\n\
+           <key>CFBundleName</key>\n\
+           <string>Mutiny</string>\n\
+           <key>CFBundlePackageType</key>\n\
+           <string>APPL</string>\n\
+           <key>CFBundleShortVersionString</key>\n\
+           <string>{version}</string>\n\
+           <key>CFBundleVersion</key>\n\
+           <string>{version}</string>\n\
+           <key>NSHighResolutionCapable</key>\n\
+           <true/>\n\
+         </dict>\n\
+         </plist>\n"
+    )
+}
+
+/// Stages a macOS `Mutiny.app` bundle under `applications_dir` (for example
+/// `~/Applications` or a `.dmg` staging directory).
+pub fn install_macos_app(applications_dir: &Path, exec_src: &Path) -> io::Result<InstallReport> {
+    let app_dir = applications_dir.join("Mutiny.app").join("Contents");
+    let macos_dir = app_dir.join("MacOS");
+    let res_dir = app_dir.join("Resources");
+    std::fs::create_dir_all(&macos_dir)?;
+    std::fs::create_dir_all(&res_dir)?;
+
+    let mut icons = write_icons(&res_dir.join("share"))?;
+    let icns_path = res_dir.join("Mutiny.icns");
+    if write_if_changed(&icns_path, &build_icns_bytes())? {
+        icons.push(icns_path);
+    }
+
+    let bin_dest = macos_dir.join("mutiny");
+    let bin_bytes = std::fs::read(exec_src)?;
+    let _ = write_if_changed(&bin_dest, &bin_bytes)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&bin_dest, std::fs::Permissions::from_mode(0o755))?;
+    }
+
+    let plist_path = app_dir.join("Info.plist");
+    let plist = macos_info_plist(env!("CARGO_PKG_VERSION"));
+    let changed = write_if_changed(&plist_path, plist.as_bytes())?;
+    Ok(InstallReport {
+        icons,
+        desktop: if changed {
+            Some(applications_dir.join("Mutiny.app"))
+        } else {
+            None
+        },
+    })
+}
+
+/// Installs the icons and the desktop entry under an explicit `share` root
+/// (for example `$STAGE/usr/share` in `.deb`, `.rpm`, `PKGBUILD`, or `AppDir`)
+/// with an explicit `Exec=` binary path.
+pub fn install_into(root: &Path, exec: &Path) -> io::Result<InstallReport> {
+    let icons = write_icons(root)?;
     let desktop_path = root.join(desktop_rel());
-    let entry = desktop_entry(&exec);
+    let entry = desktop_entry(exec);
     let changed = write_if_changed(&desktop_path, entry.as_bytes())?;
     Ok(InstallReport {
         icons,
@@ -345,5 +505,39 @@ mod tests {
         }
         assert!(hicolor_svg_rel().ends_with(format!("{APP_ID}.svg")));
         assert!(desktop_rel().ends_with(format!("{APP_ID}.desktop")));
+    }
+
+    #[test]
+    fn resolve_install_exec_prefers_outer_appimage_path() {
+        let from_appimage = resolve_install_exec(Some(std::ffi::OsStr::new(
+            "/home/user/Applications/Mutiny.AppImage",
+        )))
+        .expect("appimage exec");
+        assert_eq!(
+            from_appimage,
+            PathBuf::from("/home/user/Applications/Mutiny.AppImage")
+        );
+
+        let fallback = resolve_install_exec(Some(std::ffi::OsStr::new(""))).expect("current_exe");
+        assert!(fallback.is_absolute());
+    }
+
+    #[test]
+    fn icns_ico_and_macos_plist_containers_are_well_formed() {
+        let icns = build_icns_bytes();
+        assert_eq!(&icns[..4], b"icns");
+        let total = u32::from_be_bytes([icns[4], icns[5], icns[6], icns[7]]) as usize;
+        assert_eq!(total, icns.len());
+        assert_eq!(&icns[8..12], b"ic07");
+
+        let ico = build_ico_bytes();
+        assert_eq!(&ico[..6], &[0, 0, 1, 0, 5, 0]);
+        let first_offset = u32::from_le_bytes([ico[18], ico[19], ico[20], ico[21]]) as usize;
+        assert_eq!(first_offset, 6 + 5 * 16);
+        assert_eq!(&ico[first_offset..first_offset + 8], b"\x89PNG\r\n\x1a\n");
+
+        let plist = macos_info_plist("1.0.0");
+        assert!(plist.contains("<string>dev.mutiny.Terminal</string>"));
+        assert!(plist.contains("<string>Mutiny.icns</string>"));
     }
 }

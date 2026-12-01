@@ -198,27 +198,10 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     std::hint::black_box(diff) == 0
 }
 
-/// Fills `buf` from the Linux kernel CSPRNG via `libc::getrandom`.
+/// Fills `buf` from the operating system's CSPRNG (`getrandom`, `arc4random_buf`,
+/// or `BCryptGenRandom`).
 pub fn fill_random(buf: &mut [u8]) -> io::Result<()> {
-    let mut filled = 0usize;
-    while filled < buf.len() {
-        let rc = unsafe {
-            libc::getrandom(
-                buf[filled..].as_mut_ptr() as *mut libc::c_void,
-                buf.len() - filled,
-                0,
-            )
-        };
-        if rc < 0 {
-            let err = io::Error::last_os_error();
-            if err.kind() == io::ErrorKind::Interrupted {
-                continue;
-            }
-            return Err(err);
-        }
-        filled += rc as usize;
-    }
-    Ok(())
+    crate::sys::fill_random(buf)
 }
 
 /// Generates a 256-bit pairing token encoded as `"mty_"` plus base64url without

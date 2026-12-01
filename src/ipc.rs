@@ -1,6 +1,6 @@
 use std::env;
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::fd::AsRawFd;
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -898,8 +898,8 @@ pub fn default_socket_path() -> PathBuf {
     {
         return PathBuf::from(runtime_dir).join("mutiny.sock");
     }
-    let uid = unsafe { libc::getuid() };
-    PathBuf::from(format!("/tmp/mutiny-{uid}.sock"))
+    let uid = server_uid();
+    std::env::temp_dir().join(format!("mutiny-{uid}.sock"))
 }
 
 /// The agent carrier sits beside the operator carrier. `mutiny mcp` connects
@@ -926,8 +926,7 @@ pub fn default_audit_path() -> PathBuf {
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
-            env::var("HOME")
-                .ok()
+            crate::sys::user_home_dir()
                 .filter(|s| !s.is_empty())
                 .map(|h| PathBuf::from(h).join(".local").join("state"))
         })
@@ -935,9 +934,135 @@ pub fn default_audit_path() -> PathBuf {
     base.join("mutiny").join("audit.jsonl")
 }
 
-pub fn bind_socket(path: &Path) -> io::Result<UnixListener> {
+/// Cross-platform local IPC stream: `UnixStream` on Unix, or a cookie-verified
+/// `127.0.0.1` loopback `TcpStream` on Windows.
+pub struct IpcStream {
+    #[cfg(unix)]
+    inner: UnixStream,
+    #[cfg(windows)]
+    inner: std::net::TcpStream,
+    #[cfg(windows)]
+    expected_cookie: Option<[u8; 32]>,
+    #[cfg(windows)]
+    verified_cred: Option<PeerCred>,
+}
+
+impl IpcStream {
+    pub fn connect(path: &Path) -> io::Result<Self> {
+        #[cfg(unix)]
+        {
+            UnixStream::connect(path).map(|inner| Self { inner })
+        }
+        #[cfg(windows)]
+        {
+            let raw = std::fs::read_to_string(path)?;
+            let mut parts = raw.split_whitespace();
+            let addr_str = parts.next().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "missing IPC loopback address")
+            })?;
+            let cookie_hex = parts.next().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "missing IPC auth cookie")
+            })?;
+            let addr: std::net::SocketAddr = addr_str
+                .parse()
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+            let mut tcp = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(2))?;
+            let _ = tcp.set_nodelay(true);
+            tcp.set_write_timeout(Some(Duration::from_secs(2)))?;
+            tcp.write_all(format!("MUTINY_COOKIE {cookie_hex}\n").as_bytes())?;
+            tcp.flush()?;
+            Ok(Self {
+                inner: tcp,
+                expected_cookie: None,
+                verified_cred: None,
+            })
+        }
+    }
+
+    pub fn try_clone(&self) -> io::Result<Self> {
+        #[cfg(unix)]
+        {
+            Ok(Self {
+                inner: self.inner.try_clone()?,
+            })
+        }
+        #[cfg(windows)]
+        {
+            Ok(Self {
+                inner: self.inner.try_clone()?,
+                expected_cookie: self.expected_cookie,
+                verified_cred: self.verified_cred,
+            })
+        }
+    }
+
+    pub fn set_read_timeout(&self, dur: Option<Duration>) -> io::Result<()> {
+        self.inner.set_read_timeout(dur)
+    }
+
+    pub fn set_write_timeout(&self, dur: Option<Duration>) -> io::Result<()> {
+        self.inner.set_write_timeout(dur)
+    }
+}
+
+impl io::Read for IpcStream {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.inner.read(buf)
+    }
+}
+
+impl io::Write for IpcStream {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.inner.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// Cross-platform local IPC listener: `UnixListener` on Unix, or a non-blocking
+/// `127.0.0.1:0` `TcpListener` paired with an owner-only endpoint cookie file on
+/// Windows.
+pub struct IpcListener {
+    #[cfg(unix)]
+    inner: UnixListener,
+    #[cfg(windows)]
+    inner: std::net::TcpListener,
+    #[cfg(windows)]
+    cookie: [u8; 32],
+}
+
+impl IpcListener {
+    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
+        self.inner.set_nonblocking(nonblocking)
+    }
+
+    pub fn accept(&self) -> io::Result<(IpcStream, ())> {
+        #[cfg(unix)]
+        {
+            let (stream, _) = self.inner.accept()?;
+            Ok((IpcStream { inner: stream }, ()))
+        }
+        #[cfg(windows)]
+        {
+            let (tcp, _) = self.inner.accept()?;
+            let _ = tcp.set_nodelay(true);
+            Ok((
+                IpcStream {
+                    inner: tcp,
+                    expected_cookie: Some(self.cookie),
+                    verified_cred: None,
+                },
+                (),
+            ))
+        }
+    }
+}
+
+pub fn bind_socket(path: &Path) -> io::Result<IpcListener> {
     if path.exists() {
-        if UnixStream::connect(path).is_ok() {
+        if IpcStream::connect(path).is_ok() {
             return Err(io::Error::new(
                 io::ErrorKind::AddrInUse,
                 format!("live mutiny socket already listening at {}", path.display()),
@@ -948,12 +1073,35 @@ pub fn bind_socket(path: &Path) -> io::Result<UnixListener> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let listener = UnixListener::bind(path)?;
-    listener.set_nonblocking(true)?;
-    Ok(listener)
+    #[cfg(unix)]
+    {
+        let listener = UnixListener::bind(path)?;
+        listener.set_nonblocking(true)?;
+        Ok(IpcListener { inner: listener })
+    }
+    #[cfg(windows)]
+    {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        listener.set_nonblocking(true)?;
+        let addr = listener.local_addr()?;
+        let mut cookie = [0u8; 32];
+        crate::sys::fill_random(&mut cookie)?;
+        let mut cookie_hex = String::with_capacity(64);
+        for b in &cookie {
+            cookie_hex.push_str(&format!("{b:02x}"));
+        }
+        let tmp = path.with_extension("sock.tmp");
+        std::fs::write(&tmp, format!("{addr} {cookie_hex}\n"))?;
+        crate::sys::windows_restrict_file_to_current_user(&tmp)?;
+        std::fs::rename(&tmp, path)?;
+        Ok(IpcListener {
+            inner: listener,
+            cookie,
+        })
+    }
 }
 
-pub fn read_envelope(stream: &mut UnixStream) -> io::Result<IpcEnvelope> {
+pub fn read_envelope(stream: &mut IpcStream) -> io::Result<IpcEnvelope> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
@@ -996,40 +1144,91 @@ pub fn parse_envelope(line: &str) -> io::Result<IpcEnvelope> {
     Ok(envelope)
 }
 
-/// Reads the peer's uid/gid/pid from the kernel via `SO_PEERCRED`. This is the
-/// only identity a Unix socket peer cannot forge: it is set by the kernel at
-/// connect time, not by anything the client writes.
-pub fn peer_credentials(stream: &UnixStream) -> io::Result<libc::ucred> {
-    let mut cred = libc::ucred {
-        pid: 0,
-        uid: 0,
-        gid: 0,
-    };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    let rc = unsafe {
-        libc::getsockopt(
-            stream.as_raw_fd(),
-            libc::SOL_SOCKET,
-            libc::SO_PEERCRED,
-            &mut cred as *mut libc::ucred as *mut libc::c_void,
-            &mut len,
-        )
-    };
-    if rc != 0 {
-        return Err(io::Error::last_os_error());
+pub use crate::sys::PeerCred;
+
+/// Reads the peer's uid/gid/pid from the kernel (`SO_PEERCRED` on Linux/OpenBSD,
+/// `LOCAL_PEERCRED` + `LOCAL_PEERPID` on macOS/FreeBSD, or cookie-authenticated
+/// loopback + `GetExtendedTcpTable` on Windows).
+pub fn peer_credentials(stream: &mut IpcStream) -> io::Result<PeerCred> {
+    #[cfg(unix)]
+    {
+        crate::sys::unix_peer_credentials(&stream.inner)
     }
-    Ok(cred)
+    #[cfg(windows)]
+    {
+        if let Some(cred) = stream.verified_cred {
+            return Ok(cred);
+        }
+        let expected = stream.expected_cookie.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "peer_credentials called on outbound client stream",
+            )
+        })?;
+        stream
+            .inner
+            .set_read_timeout(Some(Duration::from_millis(500)))?;
+        let mut line = Vec::with_capacity(96);
+        let mut byte = [0u8; 1];
+        loop {
+            let n = io::Read::read(&mut stream.inner, &mut byte)?;
+            if n == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "IPC client disconnected before cookie handshake",
+                ));
+            }
+            if byte[0] == b'\n' {
+                break;
+            }
+            if line.len() >= 128 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "oversized IPC cookie handshake",
+                ));
+            }
+            if byte[0] != b'\r' {
+                line.push(byte[0]);
+            }
+        }
+        let text = std::str::from_utf8(&line)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let hex_part = text.strip_prefix("MUTINY_COOKIE ").unwrap_or("");
+        let valid = match crate::crypto::hex_decode_32(hex_part) {
+            Ok(presented) => crate::crypto::constant_time_eq(&presented, &expected),
+            Err(_) => false,
+        };
+        if !valid {
+            let denied = PeerCred {
+                pid: 0,
+                uid: u32::MAX,
+                gid: u32::MAX,
+            };
+            stream.verified_cred = Some(denied);
+            return Ok(denied);
+        }
+        let local_port = stream.inner.local_addr().map(|a| a.port()).unwrap_or(0);
+        let peer_port = stream.inner.peer_addr().map(|a| a.port()).unwrap_or(0);
+        let pid = crate::sys::windows_tcp_peer_pid(local_port, peer_port);
+        let cred = PeerCred {
+            pid,
+            uid: server_uid(),
+            gid: 0,
+        };
+        stream.verified_cred = Some(cred);
+        Ok(cred)
+    }
 }
 
 /// A peer is admitted only when its kernel-reported uid matches the server's.
 /// Split out from the socket call so the refusal path is testable without
 /// needing a second user account.
-pub fn carrier_permits_peer(cred: &libc::ucred, server_uid: u32) -> bool {
+pub fn carrier_permits_peer(cred: &PeerCred, server_uid: u32) -> bool {
     cred.uid == server_uid
 }
 
 pub fn server_uid() -> u32 {
-    unsafe { libc::getuid() }
+    crate::sys::server_uid()
 }
 
 /// Kernel-verified identity of a socket peer. Session grants key on this, never
@@ -1057,7 +1256,7 @@ pub struct PeerIdentity {
 }
 
 impl PeerIdentity {
-    pub fn from_credentials(cred: &libc::ucred) -> Self {
+    pub fn from_credentials(cred: &PeerCred) -> Self {
         Self {
             uid: cred.uid,
             pid: cred.pid,
@@ -1119,21 +1318,11 @@ pub fn token_fingerprint(token: &str) -> u64 {
     hash
 }
 
-/// Field 22 of `/proc/<pid>/stat`: clock ticks since boot at process start.
-/// The comm field can contain spaces and parentheses, so parse after the last
-/// ')' rather than splitting the whole line.
+/// Process start timestamp (`procfs` on Linux, `proc_pidinfo` on macOS,
+/// `sysctl` on FreeBSD, `GetProcessTimes` on Windows) so a recycled PID does
+/// not inherit a dead process's session grant.
 pub fn process_start_time(pid: i32) -> u64 {
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-        return 0;
-    };
-    let Some((_, rest)) = stat.rsplit_once(')') else {
-        return 0;
-    };
-    // rest begins at field 3 (state), so field 22 is index 19.
-    rest.split_whitespace()
-        .nth(19)
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0)
+    crate::sys::process_start_time(pid)
 }
 
 /// What the carrier's trust rules decide for one call. Pure so the policy can
@@ -1245,7 +1434,7 @@ pub fn classify_policy_verb(verb: &str) -> PolicyVerbScope {
     PolicyVerbScope::Unknown
 }
 
-pub fn write_response(stream: &mut UnixStream, resp: &IpcResponse) -> io::Result<()> {
+pub fn write_response(stream: &mut IpcStream, resp: &IpcResponse) -> io::Result<()> {
     let mut payload =
         serde_json::to_vec(resp).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     payload.push(b'\n');
@@ -1274,7 +1463,7 @@ pub fn send_envelope(
     env_req: &IpcEnvelope,
     read_timeout: Duration,
 ) -> io::Result<IpcResponse> {
-    let mut stream = UnixStream::connect(socket_path)?;
+    let mut stream = IpcStream::connect(socket_path)?;
     stream.set_read_timeout(Some(read_timeout))?;
     let mut payload =
         serde_json::to_vec(env_req).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
@@ -1606,17 +1795,17 @@ mod tests {
     #[test]
     fn carrier_admits_only_matching_uid() {
         let ours = server_uid();
-        let same = libc::ucred {
+        let same = PeerCred {
             pid: 1,
             uid: ours,
             gid: ours,
         };
-        let other = libc::ucred {
+        let other = PeerCred {
             pid: 2,
             uid: ours.wrapping_add(1),
             gid: ours,
         };
-        let root = libc::ucred {
+        let root = PeerCred {
             pid: 3,
             uid: 0,
             gid: 0,
@@ -1627,14 +1816,31 @@ mod tests {
         assert_eq!(carrier_permits_peer(&root, ours), ours == 0);
     }
 
+    fn accept_for_test(listener: &IpcListener) -> IpcStream {
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            match listener.accept() {
+                Ok((stream, _)) => return stream,
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "timed out waiting for test IPC accept"
+                    );
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Err(e) => panic!("accept failed: {e}"),
+            }
+        }
+    }
+
     #[test]
     fn live_socket_peer_credentials_match_server_uid() {
         let sock_path = env::temp_dir().join(format!("mutiny-cred-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&sock_path);
         let listener = bind_socket(&sock_path).expect("bind");
-        let client = UnixStream::connect(&sock_path).expect("connect");
-        let (server_side, _) = listener.accept().expect("accept");
-        let cred = peer_credentials(&server_side).expect("SO_PEERCRED");
+        let client = IpcStream::connect(&sock_path).expect("connect");
+        let mut server_side = accept_for_test(&listener);
+        let cred = peer_credentials(&mut server_side).expect("peer_credentials");
         assert!(carrier_permits_peer(&cred, server_uid()));
         assert!(cred.pid > 0);
         drop(client);
@@ -1953,16 +2159,16 @@ mod tests {
         let sock_path = env::temp_dir().join(format!("mutiny-ident-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&sock_path);
         let listener = bind_socket(&sock_path).expect("bind");
-        let client = UnixStream::connect(&sock_path).expect("connect");
-        let (server_side, _) = listener.accept().expect("accept");
-        let cred = peer_credentials(&server_side).expect("SO_PEERCRED");
+        let client = IpcStream::connect(&sock_path).expect("connect");
+        let mut server_side = accept_for_test(&listener);
+        let cred = peer_credentials(&mut server_side).expect("peer_credentials");
         let identity = PeerIdentity::from_credentials(&cred);
 
         assert_eq!(identity.uid, server_uid());
         assert_eq!(identity.pid, std::process::id() as i32);
         assert!(
             identity.start_time > 0,
-            "starttime should be readable from /proc on Linux"
+            "starttime should be readable from OS process metadata"
         );
         assert_eq!(identity.start_time, process_start_time(identity.pid));
         drop(client);

@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The Sessions submenu must be populated on its own, not only after the user
 //! opens the picker window. Ian's bug: it was empty on first load.
 //!

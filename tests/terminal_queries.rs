@@ -83,12 +83,17 @@ fn dcs_terminfo_answers_what_it_can_and_declines_the_rest() {
     let declined = replies_to(b"\x1bP+q696e646e\x1b\\");
     assert_eq!(declined, "\x1bP0+r\x1b\\");
 
-    // "query-os-name" hex-encoded: mutiny is Linux-only, so this is a fact.
     let answered = replies_to(b"\x1bP+q71756572792d6f732d6e616d65\x1b\\");
     assert!(answered.starts_with("\x1bP1+r"), "got {answered:?}");
+    let os_hex: String = mutiny::engine::terminfo_os_name()
+        .as_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let expected = format!("71756572792d6f732d6e616d65={os_hex}");
     assert!(
-        answered.contains("71756572792d6f732d6e616d65=6c696e7578"),
-        "expected hex(query-os-name)=hex(linux): {answered:?}"
+        answered.contains(&expected),
+        "expected {expected}: {answered:?}"
     );
 
     // Mixed query: one supported, one not.

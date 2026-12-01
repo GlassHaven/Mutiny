@@ -130,8 +130,15 @@ impl From<McpConsentArg> for ConsentMode {
 
 #[derive(Debug, Subcommand)]
 enum TopCommand {
-    /// Install the app icon and desktop entry into your user data dir
-    InstallDesktop,
+    /// Install the app icon and desktop entry into your user data dir (or a package staging root)
+    InstallDesktop {
+        /// Target XDG share root (defaults to $XDG_DATA_HOME or ~/.local/share; pass $STAGE/usr/share when packaging)
+        #[arg(long)]
+        data_dir: Option<PathBuf>,
+        /// Binary path written to Exec= in the .desktop file (defaults to current executable)
+        #[arg(long)]
+        exec: Option<PathBuf>,
+    },
     /// Control a running Mutiny instance over its Unix domain socket
     Ctl {
         #[command(subcommand)]
@@ -478,25 +485,37 @@ fn main() -> ExitCode {
     let operator_path = explicit_socket.clone().unwrap_or_else(default_socket_path);
 
     match cli.command {
-        Some(TopCommand::InstallDesktop) => match mutiny::desktop::install() {
-            Ok(report) => {
-                for path in &report.icons {
-                    println!("icon: {}", path.display());
+        Some(TopCommand::InstallDesktop { data_dir, exec }) => {
+            let res = match (data_dir, exec) {
+                (None, None) => mutiny::desktop::install(),
+                (dir, exe) => {
+                    let root = dir.unwrap_or_else(mutiny::desktop::data_home);
+                    match exe.map(Ok).unwrap_or_else(std::env::current_exe) {
+                        Ok(exec_path) => mutiny::desktop::install_into(&root, &exec_path),
+                        Err(err) => Err(err),
+                    }
                 }
-                match &report.desktop {
-                    Some(path) => println!("desktop entry: {}", path.display()),
-                    None => println!("desktop entry: already up to date"),
+            };
+            match res {
+                Ok(report) => {
+                    for path in &report.icons {
+                        println!("icon: {}", path.display());
+                    }
+                    match &report.desktop {
+                        Some(path) => println!("desktop entry: {}", path.display()),
+                        None => println!("desktop entry: already up to date"),
+                    }
+                    if report.icons.is_empty() && report.desktop.is_none() {
+                        println!("everything already installed and unchanged");
+                    }
+                    ExitCode::SUCCESS
                 }
-                if report.icons.is_empty() && report.desktop.is_none() {
-                    println!("everything already installed and unchanged");
+                Err(err) => {
+                    eprintln!("mutiny install-desktop failed: {err}");
+                    ExitCode::from(1)
                 }
-                ExitCode::SUCCESS
             }
-            Err(err) => {
-                eprintln!("mutiny install-desktop failed: {err}");
-                ExitCode::from(1)
-            }
-        },
+        }
         Some(TopCommand::Ctl { verb }) => run_ctl(&operator_path, verb),
         Some(TopCommand::Mcp {
             consent,
@@ -1115,6 +1134,11 @@ fn run_gui_app(
 
         for spec in ACTIONS {
             if let Some(accel) = spec.default_accel {
+                #[cfg(target_os = "macos")]
+                if let Some(cmd_accel) = spec.macos_cmd_accel() {
+                    gtk_app.set_accels_for_action(&spec.gtk_detailed_name(), &[accel, cmd_accel]);
+                    continue;
+                }
                 gtk_app.set_accels_for_action(&spec.gtk_detailed_name(), &[accel]);
             }
         }

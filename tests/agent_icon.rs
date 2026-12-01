@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The app icon must signal agent control: idle skull normally, blue with red
 //! eyes while an external agent is driving, back to idle when it goes quiet.
 //!

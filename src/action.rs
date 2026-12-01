@@ -167,6 +167,27 @@ impl ActionSpec {
         let val = crate::i18n::tr(&key);
         if val.is_empty() { self.summary } else { val }
     }
+
+    /// Secondary `<Meta>` (`Command`) accelerator registered on macOS alongside
+    /// `default_accel`, so standard macOS chords (`Cmd+T`, `Cmd+N`, `Cmd+W`,
+    /// `Cmd+C`, `Cmd+V`, `Cmd+F`, `Cmd+,`, `Cmd+Shift+P`) work without breaking
+    /// `Ctrl+Shift+*` parity or terminal `Ctrl+*` control characters.
+    pub const fn macos_cmd_accel(&self) -> Option<&'static str> {
+        match self.id {
+            ActionId::NewWindow => Some("<Meta>n"),
+            ActionId::NewTab => Some("<Meta>t"),
+            ActionId::ClosePane => Some("<Meta>w"),
+            ActionId::Copy => Some("<Meta>c"),
+            ActionId::Paste => Some("<Meta>v"),
+            ActionId::Search => Some("<Meta>f"),
+            ActionId::Settings => Some("<Meta>comma"),
+            ActionId::CommandPalette => Some("<Meta><Shift>p"),
+            ActionId::SessionPicker => Some("<Meta><Shift>s"),
+            ActionId::SplitRight => Some("<Meta>d"),
+            ActionId::SplitDown => Some("<Meta><Shift>d"),
+            _ => None,
+        }
+    }
 }
 
 pub const ACTIONS: &[ActionSpec] = &[
@@ -881,6 +902,15 @@ mod tests {
                     assert!(
                         gtk4::accelerator_parse(accel).is_some(),
                         "invalid GTK accelerator syntax: {accel}"
+                    );
+                }
+            }
+            if let Some(cmd_accel) = s.macos_cmd_accel() {
+                assert!(!cmd_accel.trim().is_empty(), "empty macOS cmd chord");
+                if gtk_ready {
+                    assert!(
+                        gtk4::accelerator_parse(cmd_accel).is_some(),
+                        "invalid macOS GTK accelerator syntax: {cmd_accel}"
                     );
                 }
             }

@@ -355,9 +355,10 @@ pub fn load_or_default(path: &Path) -> Config {
 }
 
 pub fn config_path() -> PathBuf {
+    let home = crate::sys::user_home_dir();
     config_path_from(
         std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
-        std::env::var("HOME").ok().as_deref(),
+        home.as_deref(),
     )
 }
 

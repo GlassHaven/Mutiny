@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Tier 3 standing policies, end to end over real carriers.
 //!
 //! The agent carrier is pinned to `ask` and there is no GUI, so `ask` fails

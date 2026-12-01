@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The tab context-menu actions must actually fire. A menu item that renders
 //! but does nothing is worse than no menu, and a screenshot cannot tell the
 //! difference, so this drives the real gio actions rather than the mouse.

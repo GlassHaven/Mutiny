@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Kitty graphics vertical slice: protocol placement, texture rendering, and
 //! the present-media verb. The render assertion needs GTK and skips without a
 //! display; CI runs it under Xvfb.

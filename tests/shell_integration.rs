@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Proves the bundled shell integration loads automatically. This is its own
 //! test binary with a single test because it sets process-wide environment
 //! variables (HOME, SHELL, XDG_RUNTIME_DIR) to simulate a fresh install, and

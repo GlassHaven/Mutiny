@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
+#[cfg(unix)]
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -344,32 +345,126 @@ pub struct PaneEngine {
     search: Option<ScrollbackSearch>,
 }
 
+/// Bundled runtime wrappers (`AppRun`, macOS `.app` launchers, Nix wrappers)
+/// override loader and GTK module search paths for Mutiny itself and record the
+/// caller's original host environment in `MUTINY_HOST_SET_<VAR>` /
+/// `MUTINY_HOST_VAL_<VAR>` / `MUTINY_HOST_UNSET_<VAR>`. Restoring those around
+/// `tty::new` ensures child shells never inherit bundled `LD_LIBRARY_PATH`,
+/// `GDK_PIXBUF_MODULE_FILE`, or `DYLD_FALLBACK_LIBRARY_PATH` while keeping the
+/// bundled environment intact inside Mutiny's own process.
+const BUNDLED_RUNTIME_VARS: &[&str] = &[
+    "LD_LIBRARY_PATH",
+    "DYLD_LIBRARY_PATH",
+    "DYLD_FALLBACK_LIBRARY_PATH",
+    "GDK_PIXBUF_MODULE_FILE",
+    "GDK_PIXBUF_MODULEDIR",
+    "GIO_EXTRA_MODULES",
+    "GSETTINGS_SCHEMA_DIR",
+    "GTK_PATH",
+    "GTK_EXE_PREFIX",
+    "GTK_DATA_PREFIX",
+    "XDG_DATA_DIRS",
+    "FONTCONFIG_FILE",
+    "FONTCONFIG_PATH",
+    "APPIMAGE",
+    "APPDIR",
+    "OWD",
+    "ARGV0",
+];
+
+struct BundledEnvScrubber {
+    saved: Vec<(String, Option<std::ffi::OsString>)>,
+}
+
+impl BundledEnvScrubber {
+    fn enter() -> Self {
+        let mut saved = Vec::new();
+        for &var in BUNDLED_RUNTIME_VARS {
+            let set_key = format!("MUTINY_HOST_SET_{var}");
+            let val_key = format!("MUTINY_HOST_VAL_{var}");
+            let unset_key = format!("MUTINY_HOST_UNSET_{var}");
+
+            let host_set = std::env::var_os(&set_key).is_some();
+            let host_unset = std::env::var_os(&unset_key).is_some();
+            if !host_set && !host_unset {
+                continue;
+            }
+
+            saved.push((String::from(var), std::env::var_os(var)));
+            saved.push((set_key.clone(), std::env::var_os(&set_key)));
+            saved.push((val_key.clone(), std::env::var_os(&val_key)));
+            saved.push((unset_key.clone(), std::env::var_os(&unset_key)));
+
+            let host_val = std::env::var_os(&val_key);
+            // Safe here for the same reason as `tty::setup_env()` above: Mutiny
+            // spawns PTYs strictly on the single-threaded GUI/controller loop.
+            unsafe {
+                if host_set {
+                    if let Some(v) = host_val {
+                        std::env::set_var(var, v);
+                    } else {
+                        std::env::remove_var(var);
+                    }
+                } else {
+                    std::env::remove_var(var);
+                }
+                std::env::remove_var(&set_key);
+                std::env::remove_var(&val_key);
+                std::env::remove_var(&unset_key);
+            }
+        }
+        Self { saved }
+    }
+}
+
+impl Drop for BundledEnvScrubber {
+    fn drop(&mut self) {
+        for (key, val) in self.saved.drain(..).rev() {
+            unsafe {
+                match val {
+                    Some(v) => std::env::set_var(&key, v),
+                    None => std::env::remove_var(&key),
+                }
+            }
+        }
+    }
+}
+
 impl Drop for PaneEngine {
     fn drop(&mut self) {
-        // alacritty's Pty::drop sends SIGHUP and then blocks in child.wait().
-        // A shell that does not exit on SIGHUP hangs shutdown forever, which
-        // showed up as a CI hang in tests that create and drop several PTYs.
-        // Give it a short grace period, then escalate to SIGKILL so teardown
-        // is always bounded. Reaping here makes the later wait() return
-        // ECHILD instead of blocking.
-        let Some(pty) = self.pty.as_ref() else {
-            return;
-        };
-        let pid = pty.child().id() as i32;
-        unsafe {
-            libc::kill(pid, libc::SIGHUP);
-        }
-        for _ in 0..20 {
-            let mut status = 0i32;
-            let reaped = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
-            if reaped == pid || reaped < 0 {
+        #[cfg(unix)]
+        {
+            // alacritty's Pty::drop sends SIGHUP and then blocks in child.wait().
+            // A shell that does not exit on SIGHUP hangs shutdown forever, which
+            // showed up as a CI hang in tests that create and drop several PTYs.
+            // Give it a short grace period, then escalate to SIGKILL so teardown
+            // is always bounded. Reaping here makes the later wait() return
+            // ECHILD instead of blocking.
+            let Some(pty) = self.pty.as_ref() else {
                 return;
+            };
+            let pid = pty.child().id() as i32;
+            unsafe {
+                libc::kill(pid, libc::SIGHUP);
             }
-            std::thread::sleep(Duration::from_millis(5));
+            for _ in 0..20 {
+                let mut status = 0i32;
+                let reaped = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+                if reaped == pid || reaped < 0 {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            unsafe {
+                libc::kill(pid, libc::SIGKILL);
+                libc::waitpid(pid, std::ptr::null_mut(), 0);
+            }
         }
-        unsafe {
-            libc::kill(pid, libc::SIGKILL);
-            libc::waitpid(pid, std::ptr::null_mut(), 0);
+        #[cfg(windows)]
+        {
+            if let Some(pty) = self.pty.as_ref() {
+                crate::sys::windows_terminate_process_bounded(pty.child_watcher().raw_handle());
+            }
         }
     }
 }
@@ -508,7 +603,8 @@ impl PaneEngine {
             None => std::env::var("SHELL")
                 .ok()
                 .filter(|s| !s.is_empty())
-                .map(|s| (s, Vec::new())),
+                .map(|s| (s, Vec::new()))
+                .or_else(default_platform_shell),
         };
 
         let mut shell = None;
@@ -545,8 +641,13 @@ impl PaneEngine {
             working_directory: working_directory.clone(),
             drain_on_exit: true,
             env,
+            #[cfg(windows)]
+            escape_args: true,
         };
-        let pty = tty::new(&opts, size.to_window_size(), pane_id_num)?;
+        let pty = {
+            let _host_env = BundledEnvScrubber::enter();
+            tty::new(&opts, size.to_window_size(), pane_id_num)?
+        };
         let mut engine = Self::new_headless_with_scrollback(size.cols, size.rows, scrollback_lines);
         engine.size = size;
         engine.cwd = working_directory;
@@ -555,7 +656,14 @@ impl PaneEngine {
     }
 
     pub fn pty_raw_fd(&self) -> Option<i32> {
-        self.pty.as_ref().map(|pty| pty.file().as_raw_fd())
+        #[cfg(unix)]
+        {
+            self.pty.as_ref().map(|pty| pty.file().as_raw_fd())
+        }
+        #[cfg(not(unix))]
+        {
+            None
+        }
     }
 
     /// Bytes queued for the PTY but not yet flushed by `drain_pty`. Exposed for
@@ -925,7 +1033,8 @@ impl PaneEngine {
                 }
                 Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
                 Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
-                // On Linux, EIO on a PTY master means the slave fd closed (shell exited).
+                // On POSIX, EIO on a PTY master means the slave fd closed (shell exited).
+                #[cfg(unix)]
                 Err(err) if err.raw_os_error() == Some(libc::EIO) => {
                     slave_eof = true;
                     break;
@@ -1930,15 +2039,48 @@ fn terminfo_reply(hex_names: &[u8]) -> String {
         let Some(name) = hex_decode(name_hex) else {
             continue;
         };
-        // mutiny is Linux-only, so this one is a fact rather than a guess.
         if name == "query-os-name" {
-            supported.push(format!("{name_hex}={}", hex_encode("linux")));
+            supported.push(format!("{name_hex}={}", hex_encode(terminfo_os_name())));
         }
     }
     if supported.is_empty() {
         String::from("\x1bP0+r\x1b\\")
     } else {
         format!("\x1bP1+r{}\x1b\\", supported.join(";"))
+    }
+}
+
+/// OS identifier reported for DCS `+q` `query-os-name` (matching `uname -s`
+/// lowercase conventions expected by `fish` 4 and xterm XTGETTCAP callers).
+pub const fn terminfo_os_name() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        "darwin"
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        std::env::consts::OS
+    }
+}
+
+fn default_platform_shell() -> Option<(String, Vec<String>)> {
+    #[cfg(windows)]
+    {
+        // Prefer PowerShell 7 (`pwsh.exe`) when on PATH, falling back to
+        // Windows PowerShell (`powershell.exe`) so bundled OSC 133/7
+        // integration engages out of the box on Windows.
+        if let Some(paths) = std::env::var_os("PATH") {
+            for dir in std::env::split_paths(&paths) {
+                if dir.join("pwsh.exe").is_file() {
+                    return Some((String::from("pwsh.exe"), Vec::new()));
+                }
+            }
+        }
+        Some((String::from("powershell.exe"), Vec::new()))
+    }
+    #[cfg(not(windows))]
+    {
+        None
     }
 }
 

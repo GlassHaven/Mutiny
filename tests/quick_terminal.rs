@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The quick terminal is a scratch shell you summon and dismiss. Its whole
 //! promise is that dismissing it does NOT end the shell, so the assertions here
 //! are about survival and identity, not about a window appearing.

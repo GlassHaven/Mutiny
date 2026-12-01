@@ -106,16 +106,7 @@ impl MuxSessionRef {
 /// sessions so a tab reads the same shape whether local or remote.
 pub fn local_hostname() -> String {
     static HOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    HOST.get_or_init(|| {
-        let mut buf = [0u8; 256];
-        let rc = unsafe { libc::gethostname(buf.as_mut_ptr() as *mut libc::c_char, buf.len()) };
-        if rc != 0 {
-            return String::from("localhost");
-        }
-        let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
-        String::from_utf8_lossy(&buf[..end]).into_owned()
-    })
-    .clone()
+    HOST.get_or_init(crate::sys::local_hostname).clone()
 }
 
 /// Where to open a session. Reuses `spawn_pane`'s vocabulary so an agent learns
@@ -735,21 +726,18 @@ pub fn detect_mux_from_text(text: &str) -> Option<(MuxKind, String)> {
     None
 }
 
-/// Queries the foreground process group on a Linux PTY (`tcgetpgrp` ->
-/// `/proc/<pgrp>/cmdline`) to detect whether the user ran `tmux attach -t ...`
-/// or `zellij attach ...` interactively inside an otherwise plain shell pane.
+/// Queries the foreground process group on a POSIX PTY (`tcgetpgrp` -> `/proc`
+/// or `sysctl`) to detect whether the user ran `tmux attach -t ...` or `zellij
+/// attach ...` interactively inside an otherwise plain shell pane.
+#[cfg(unix)]
 pub fn detect_foreground_mux_on_pty(pty_fd: i32) -> Option<(MuxKind, String)> {
-    let pgrp = unsafe { libc::tcgetpgrp(pty_fd) };
-    if pgrp <= 0 {
-        return None;
-    }
-    let raw = std::fs::read(format!("/proc/{pgrp}/cmdline")).ok()?;
-    let argv: Vec<String> = raw
-        .split(|b| *b == 0)
-        .filter(|s| !s.is_empty())
-        .map(|s| String::from_utf8_lossy(s).into_owned())
-        .collect();
+    let argv = crate::sys::pty_foreground_argv(pty_fd)?;
     detect_mux_from_argv(&argv)
+}
+
+#[cfg(not(unix))]
+pub fn detect_foreground_mux_on_pty(_pty_fd: i32) -> Option<(MuxKind, String)> {
+    None
 }
 
 /// Builds the string the remote login shell will parse. The program name is

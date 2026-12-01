@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! OSC 777 notifications: parsing, forwarding, and the tab badge. The badge
 //! assertion needs GTK and skips without a display; CI runs it under Xvfb.
 

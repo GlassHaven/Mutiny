@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Damage-driven redraw: a no-change frame must rebuild no rows, and a changed
 //! frame must rebuild only the damaged rows. Needs GTK, so it skips without a
 //! display; CI runs it under Xvfb. One test function because GTK needs a single

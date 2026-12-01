@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! End-to-end M3.2 tests:
 //! 1. `enroll-haven-signer` against a mock Haven HTTP MCP server
 //!    (`get_egress_signing_secret`), `0600` persistence, redaction of

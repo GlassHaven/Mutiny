@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The authenticated HTTP MCP carrier: an unpaired client must be refused, and
 //! a network client must never be assigned Operator.
 

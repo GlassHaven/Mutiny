@@ -1,0 +1,20 @@
+pkgbase = mutiny
+	pkgdesc = Pure Rust and GTK4 desktop terminal with pane mobility and consent-gated MCP
+	pkgver = 1.0.0
+	pkgrel = 1
+	url = https://github.com/GlassHaven/Mutiny
+	arch = x86_64
+	arch = aarch64
+	license = AGPL-3.0-or-later
+	makedepends = cargo
+	makedepends = pkgconf
+	depends = gtk4>=4.22
+	depends = glib-networking
+	depends = hicolor-icon-theme
+	optdepends = tmux: multiplexer session constellation and shared attach
+	optdepends = zellij: multiplexer session discovery and shared attach
+	optdepends = openssh: remote SSH session discovery and attach
+	source = mutiny-1.0.0.tar.gz::https://github.com/GlassHaven/Mutiny/archive/refs/tags/v1.0.0.tar.gz
+	sha256sums = SKIP
+
+pkgname = mutiny

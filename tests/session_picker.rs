@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The session picker's lifetime and refresh behaviour. Needs GTK, so it skips
 //! without a display; CI runs it under Xvfb. One test function because GTK needs
 //! a single thread and libtest spawns one per test.

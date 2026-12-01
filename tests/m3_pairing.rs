@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! End-to-end M3.1 tests: symmetric inbound `initialize` tap-to-pair, durable
 //! `peers.json` invariants, outbound `HavenPeerClient` tap-to-pair + liveness
 //! transitions + plaintext URL policy, `PolicyChange` consent enforcement, and

@@ -1,0 +1,346 @@
+name: Packaging
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - 'flake.nix'
+      - 'packaging/**'
+      - 'src/sys.rs'
+      - 'src/ipc.rs'
+      - 'src/desktop.rs'
+      - '.github/workflows/packaging.yml'
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - 'flake.nix'
+      - 'packaging/**'
+      - 'src/sys.rs'
+      - 'src/ipc.rs'
+      - 'src/desktop.rs'
+      - '.github/workflows/packaging.yml'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux-deb-appimage:
+    name: Linux (${{ matrix.arch }} tar.gz, deb, AppImage)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            deb_arch: amd64
+            runner: ubuntu-latest
+          - arch: aarch64
+            deb_arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build and package inside Ubuntu 26.04 container
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            ubuntu:26.04 bash -euxo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends \
+                build-essential pkg-config libgtk-4-dev glib-networking \
+                ca-certificates curl git squashfs-tools dpkg-dev binutils file >/dev/null
+              ver=$(pkg-config --modversion gtk4)
+              echo "Ubuntu 26.04 gtk4=$ver"
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+              export PATH="$HOME/.cargo/bin:$PATH"
+              if [ "$(uname -m)" = "aarch64" ]; then
+                WAYLAND_DISPLAY="" DISPLAY="" cargo test --locked -- --test-threads=1
+              fi
+              cargo build --locked --release
+              rm -rf dist-linux
+              ./packaging/linux/build-tarball.sh --out-dir dist-linux --arch "${{ matrix.arch }}"
+              ./packaging/deb/build-deb.sh --out-dir dist-linux --arch "${{ matrix.arch }}"
+              ./packaging/appimage/build-appimage.sh --out-dir dist-linux --arch "${{ matrix.arch }}"
+              chown -R '"$(id -u):$(id -g)"' dist-linux target
+            '
+
+      - name: Smoke-test AppImage on clean Ubuntu 24.04 LTS (no GTK4)
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$PWD/dist-linux:/dist:ro" \
+            ubuntu:24.04 bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends \
+                xvfb xauth libgl1 libegl1 libgles2 libx11-6 fonts-dejavu-core fontconfig >/dev/null
+              ! dpkg -l libgtk-4-1 >/dev/null 2>&1
+              APPIMG=$(ls /dist/Mutiny-v*-linux-${{ matrix.arch }}.AppImage | head -1)
+              cd /tmp && "$APPIMG" --appimage-extract >/dev/null
+              export APPIMAGE="$APPIMG"
+              export MUTINY_SOCKET=/tmp/mutiny-u2404.sock
+              GSK_RENDERER=cairo xvfb-run -a /tmp/squashfs-root/AppRun --no-restore --shell /bin/sh &
+              GUI_PID=$!
+              for _ in $(seq 1 40); do
+                /tmp/squashfs-root/AppRun ctl list >/tmp/list.json 2>/dev/null && break
+                sleep 0.1
+              done
+              /tmp/squashfs-root/AppRun ctl send-input --text "printf \"HOST_CHECK LD=%s APPDIR=%s GIO=%s\\n\" \"\${LD_LIBRARY_PATH-UNSET}\" \"\${APPDIR-UNSET}\" \"\${GIO_EXTRA_MODULES-UNSET}\"" --key enter >/dev/null
+              sleep 0.4
+              SCREEN=$(/tmp/squashfs-root/AppRun ctl screen)
+              echo "$SCREEN" | grep -q "HOST_CHECK LD=UNSET APPDIR=UNSET GIO=UNSET"
+              /tmp/squashfs-root/AppRun ctl quit >/dev/null
+              wait "$GUI_PID"
+            '
+
+      - name: Smoke-test .deb install on Ubuntu 26.04
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$PWD/dist-linux:/dist:ro" \
+            ubuntu:26.04 bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends \
+                /dist/mutiny_*_${{ matrix.deb_arch }}.deb xvfb xauth fonts-dejavu-core >/dev/null
+              test -f /usr/share/applications/dev.mutiny.Terminal.desktop
+              export MUTINY_SOCKET=/tmp/mutiny-deb.sock
+              GSK_RENDERER=cairo xvfb-run -a mutiny --no-restore --shell /bin/sh &
+              GUI_PID=$!
+              for _ in $(seq 1 40); do
+                mutiny ctl list >/dev/null 2>&1 && break
+                sleep 0.1
+              done
+              mutiny ctl quit >/dev/null
+              wait "$GUI_PID"
+            '
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-linux-${{ matrix.arch }}
+          path: dist-linux/*
+          if-no-files-found: error
+
+  linux-rpm-and-arch:
+    name: Linux (${{ matrix.arch }} rpm + Arch check)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build and smoke-test .rpm in Fedora
+        run: |
+          set -euo pipefail
+          FEDORA_IMG="fedora:latest"
+          if ! docker run --rm "$FEDORA_IMG" bash -c 'dnf install -y -q pkgconf-pkg-config gtk4-devel >/dev/null && v=$(pkg-config --modversion gtk4) && [ "$(printf "4.22\n%s\n" "$v" | sort -V | head -1)" = "4.22" ]' 2>/dev/null; then
+            FEDORA_IMG="fedora:rawhide"
+          fi
+          echo "Using Fedora image: $FEDORA_IMG"
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            "$FEDORA_IMG" bash -euxo pipefail -c '
+              dnf install -y -q gcc make pkgconf-pkg-config gtk4-devel glib-networking rpm-build curl git xorg-x11-server-Xvfb xorg-x11-xauth dejavu-sans-mono-fonts
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+              export PATH="$HOME/.cargo/bin:$PATH"
+              cargo build --locked --release
+              rm -rf dist-rpm
+              ./packaging/rpm/build-rpm.sh --out-dir dist-rpm
+              dnf install -y -q dist-rpm/mutiny-*.rpm
+              export MUTINY_SOCKET=/tmp/mutiny-rpm.sock
+              GSK_RENDERER=cairo xvfb-run -a mutiny --no-restore --shell /bin/sh &
+              GUI_PID=$!
+              for _ in $(seq 1 40); do
+                mutiny ctl list >/dev/null 2>&1 && break
+                sleep 0.1
+              done
+              mutiny ctl quit >/dev/null
+              wait "$GUI_PID"
+              chown -R '"$(id -u):$(id -g)"' dist-rpm target
+            '
+
+      - name: Verify Arch PKGBUILD packaging (x86_64)
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$PWD:/work:ro" \
+            archlinux:base-devel bash -euxo pipefail -c '
+              pacman -Sy --noconfirm archlinux-keyring
+              pacman -Syu --noconfirm --needed gtk4 glib-networking hicolor-icon-theme rustup git
+              useradd -m builder
+              su - builder -c "
+                set -euo pipefail
+                rustup default stable
+                mkdir -p ~/build/src/Mutiny-1.0.0
+                cp -a /work/. ~/build/src/Mutiny-1.0.0/
+                rm -rf ~/build/src/Mutiny-1.0.0/target ~/build/src/Mutiny-1.0.0/dist*
+                cp /work/packaging/arch/PKGBUILD ~/build/PKGBUILD
+                cd ~/build
+                makepkg --noextract --nocheck --noconfirm
+                ls -lh ~/build/*.pkg.tar.*
+              "
+            '
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-rpm-${{ matrix.arch }}
+          path: dist-rpm/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS (${{ matrix.arch }} .app, .dmg, .tar.gz)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install GTK 4.22+ and Rust
+        run: |
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install pkgconf gtk4 glib-networking librsvg
+          ver=$(pkg-config --modversion gtk4)
+          echo "Homebrew gtk4=$ver"
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          else
+            rustup update stable --no-self-update
+            rustup default stable
+          fi
+          rustup component add clippy
+
+      - name: Clippy and test suite on macOS
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked -- --test-threads=1
+
+      - name: Build release and package Mutiny.app + .dmg
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo build --locked --release
+          rm -rf dist-macos
+          ./packaging/macos/build-macos-app.sh --out-dir dist-macos --arch "${{ matrix.arch }}"
+          ls -lh dist-macos
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-macos-${{ matrix.arch }}
+          path: dist-macos/*
+          if-no-files-found: error
+
+  freebsd:
+    name: FreeBSD (x86_64 tar.gz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build, test, and package inside FreeBSD 14 VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: '14'
+          mem: 4096
+          cpus: 4
+          prepare: |
+            mkdir -p /usr/local/etc/pkg/repos
+            echo 'FreeBSD: { url: "pkg+http://pkg.FreeBSD.org/${ABI}/latest" }' > /usr/local/etc/pkg/repos/FreeBSD.conf
+            pkg update -f
+            pkg install -y curl pkgconf gtk4 glib-networking tmux fish bash
+          run: |
+            set -eu
+            ver=$(pkg-config --modversion gtk4)
+            echo "FreeBSD gtk4=$ver"
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            export PATH="$HOME/.cargo/bin:$PATH"
+            rustup component add clippy
+            cargo clippy --locked --all-targets -- -D warnings
+            WAYLAND_DISPLAY="" DISPLAY="" cargo test --locked -- --test-threads=1
+            cargo build --locked --release
+            rm -rf dist-freebsd
+            bash ./packaging/freebsd/build-freebsd-tarball.sh --out-dir dist-freebsd --arch x86_64
+            ls -lh dist-freebsd
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-freebsd-x86_64
+          path: dist-freebsd/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows (x86_64 .zip + Inno Setup .exe)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-glib-networking
+            mingw-w64-ucrt-x86_64-librsvg
+            mingw-w64-ucrt-x86_64-rust
+            zip
+
+      - name: Verify GTK 4.22+, clippy, and Windows ConPTY/IPC tests
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          ver=$(pkg-config --modversion gtk4)
+          echo "MSYS2 UCRT64 gtk4=$ver"
+          rustc --version
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked -- --test-threads=1
+
+      - name: Build release and package Windows .zip + setup.exe
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cargo build --locked --release
+          rm -rf dist-windows
+          ./packaging/windows/build-windows.sh --out-dir dist-windows
+          ls -lh dist-windows
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-windows-x86_64
+          path: dist-windows/*
+          if-no-files-found: error

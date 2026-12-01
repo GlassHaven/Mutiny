@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -245,9 +246,10 @@ pub struct PeersListing {
 }
 
 pub fn peers_path() -> PathBuf {
+    let home = crate::sys::user_home_dir();
     peers_path_from(
         std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
-        std::env::var("HOME").ok().as_deref(),
+        home.as_deref(),
     )
 }
 
@@ -274,18 +276,25 @@ pub fn unix_now_secs() -> u64 {
 /// or world permission bits (`mode & 0o077 != 0`), unknown versions, or an
 /// inbound peer attempting to claim `Operator` are rejected with a diagnostic.
 pub fn load(path: &Path) -> Result<PeerStore, String> {
-    let meta = match std::fs::metadata(path) {
+    let _meta = match std::fs::metadata(path) {
         Ok(m) => m,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(PeerStore::default()),
         Err(err) => return Err(format!("{}: {err}", path.display())),
     };
-    let mode = meta.mode();
-    if mode & 0o077 != 0 {
-        return Err(format!(
-            "{}: refusing to load peer credentials from mode {:04o}; expected 0600 (no group or world permissions)",
-            path.display(),
-            mode & 0o777
-        ));
+    #[cfg(unix)]
+    {
+        let mode = _meta.mode();
+        if mode & 0o077 != 0 {
+            return Err(format!(
+                "{}: refusing to load peer credentials from mode {:04o}; expected 0600 (no group or world permissions)",
+                path.display(),
+                mode & 0o777
+            ));
+        }
+    }
+    #[cfg(windows)]
+    {
+        crate::sys::windows_verify_owner_only_acl(path)?;
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let store: PeerStore =
@@ -348,10 +357,17 @@ pub fn save(path: &Path, store: &PeerStore) -> io::Result<()> {
     if let Some(parent) = path.parent()
         && !parent.exists()
     {
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(parent)?;
+        #[cfg(unix)]
+        {
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(parent)?;
+        }
+        #[cfg(windows)]
+        {
+            std::fs::create_dir_all(parent)?;
+        }
     }
     let json = serde_json::to_vec_pretty(store)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
@@ -364,18 +380,33 @@ pub fn save(path: &Path, store: &PeerStore) -> io::Result<()> {
         None => PathBuf::from(file_name),
     };
 
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    // Enforce 0600 even if a stale tmp file already existed with wider mode.
-    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    file.write_all(&json)?;
-    file.write_all(b"\n")?;
-    file.sync_all()?;
-    drop(file);
+    #[cfg(unix)]
+    {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp)?;
+        // Enforce 0600 even if a stale tmp file already existed with wider mode.
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        file.write_all(&json)?;
+        file.write_all(b"\n")?;
+        file.sync_all()?;
+    }
+    #[cfg(windows)]
+    {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&tmp)?;
+        file.write_all(&json)?;
+        file.write_all(b"\n")?;
+        file.sync_all()?;
+        drop(file);
+        crate::sys::windows_restrict_file_to_current_user(&tmp)?;
+    }
     std::fs::rename(&tmp, path)
 }
 
@@ -569,8 +600,15 @@ mod tests {
         };
 
         save(&path, &store).expect("atomic save");
-        let mode = std::fs::metadata(&path).unwrap().mode() & 0o777;
-        assert_eq!(mode, 0o600, "peers.json must be mode 0600, got {mode:04o}");
+        #[cfg(unix)]
+        {
+            let mode = std::fs::metadata(&path).unwrap().mode() & 0o777;
+            assert_eq!(mode, 0o600, "peers.json must be mode 0600, got {mode:04o}");
+        }
+        #[cfg(windows)]
+        {
+            crate::sys::windows_verify_owner_only_acl(&path).expect("owner-only ACL");
+        }
 
         let on_disk = std::fs::read_to_string(&path).unwrap();
         assert!(
@@ -583,10 +621,21 @@ mod tests {
         let loaded = load(&path).expect("load 0600");
         assert_eq!(loaded, store);
 
-        // Widening permissions to 0644 must cause load() to refuse the file.
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
-        let err = load(&path).expect_err("0644 must be rejected");
-        assert!(err.contains("0644") && err.contains("0600"), "got: {err}");
+        // Widening permissions must cause load() to refuse the file.
+        #[cfg(unix)]
+        {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            let err = load(&path).expect_err("0644 must be rejected");
+            assert!(err.contains("0644") && err.contains("0600"), "got: {err}");
+        }
+        #[cfg(windows)]
+        {
+            let sid = crate::sys::windows_current_user_sid_string().unwrap();
+            crate::sys::windows_apply_sddl_dacl(&path, &format!("D:P(A;;FA;;;{sid})(A;;FR;;;WD)"))
+                .unwrap();
+            let err = load(&path).expect_err("World-readable DACL must be rejected");
+            assert!(err.contains("0600"), "got: {err}");
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -613,7 +662,10 @@ mod tests {
         // Even a hand-edited 0600 file on disk with `"operator"` is rejected.
         let raw = serde_json::to_string(&bad_store).unwrap();
         std::fs::write(&path, raw).unwrap();
+        #[cfg(unix)]
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        #[cfg(windows)]
+        crate::sys::windows_restrict_file_to_current_user(&path).unwrap();
         assert!(load(&path).is_err());
 
         let mut table = InboundPeerTable::new();

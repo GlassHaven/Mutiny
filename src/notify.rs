@@ -149,10 +149,40 @@ pub struct DBusNotifier;
 
 impl DesktopNotifier for DBusNotifier {
     fn notify(&self, app_name: &str, title: &str, body: &str) {
+        #[cfg(target_os = "macos")]
+        {
+            if send_macos(title, body).is_ok() {
+                return;
+            }
+        }
+        #[cfg(windows)]
+        {
+            let _ = (app_name, title, body);
+            return;
+        }
+        #[cfg(not(windows))]
         if let Err(err) = send(app_name, title, body) {
             eprintln!("warning: desktop notification not sent: {err}");
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn send_macos(title: &str, body: &str) -> Result<(), String> {
+    // Pass title and body via `argv` rather than AppleScript string
+    // interpolation so untrusted OSC 777 payloads cannot break out of quotes.
+    std::process::Command::new("/usr/bin/osascript")
+        .arg("-e")
+        .arg("on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run")
+        .arg("--")
+        .arg(title)
+        .arg(body)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("osascript failed: {e}"))
 }
 
 fn send(app_name: &str, title: &str, body: &str) -> Result<u32, String> {

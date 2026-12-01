@@ -1,0 +1,56 @@
+#!/bin/sh
+# Self-contained AppImage entrypoint for Mutiny.
+# Records the caller's host environment before setting bundled GTK/GIO paths so
+# `BundledEnvScrubber` in `src/engine.rs` restores a clean host environment for
+# every spawned child shell.
+set -eu
+
+for var in \
+  LD_LIBRARY_PATH \
+  GDK_PIXBUF_MODULE_FILE \
+  GDK_PIXBUF_MODULEDIR \
+  GIO_EXTRA_MODULES \
+  GSETTINGS_SCHEMA_DIR \
+  GTK_PATH \
+  GTK_EXE_PREFIX \
+  GTK_DATA_PREFIX \
+  XDG_DATA_DIRS \
+  FONTCONFIG_FILE \
+  FONTCONFIG_PATH
+do
+  eval "is_set=\${$var+x}"
+  if [ "$is_set" = "x" ]; then
+    eval "val=\$$var"
+    export "MUTINY_HOST_SET_${var}=1"
+    export "MUTINY_HOST_VAL_${var}=${val}"
+  else
+    export "MUTINY_HOST_UNSET_${var}=1"
+  fi
+done
+
+# Always scrub AppImage-runtime-injected variables from child PTY shells so
+# nested AppImages run inside Mutiny do not inherit Mutiny's mount paths.
+for var in APPIMAGE APPDIR OWD ARGV0; do
+  unset "MUTINY_HOST_SET_${var}" "MUTINY_HOST_VAL_${var}"
+  export "MUTINY_HOST_UNSET_${var}=1"
+done
+
+APPDIR="${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}"
+export APPDIR
+
+if [ -d "${APPDIR}/usr/share/glib-2.0/schemas" ]; then
+  export GSETTINGS_SCHEMA_DIR="${APPDIR}/usr/share/glib-2.0/schemas"
+fi
+if [ -d "${APPDIR}/usr/lib/gio/modules" ]; then
+  export GIO_EXTRA_MODULES="${APPDIR}/usr/lib/gio/modules"
+fi
+export XDG_DATA_DIRS="${APPDIR}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+HOST_LIBS="/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu:/lib/aarch64-linux-gnu:/usr/lib64:/lib64:/usr/lib:/lib"
+if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+  LIB_PATH="${APPDIR}/usr/lib:${LD_LIBRARY_PATH}:${HOST_LIBS}"
+else
+  LIB_PATH="${APPDIR}/usr/lib:${HOST_LIBS}"
+fi
+
+exec "${APPDIR}/usr/lib/ld-linux.so" --library-path "${LIB_PATH}" "${APPDIR}/usr/bin/mutiny" "$@"

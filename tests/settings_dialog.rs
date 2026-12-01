@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The Settings dialog must expose every config key and write a file the
 //! loader accepts. Needs GTK; skips without a display. One test function
 //! because GTK needs a single thread.

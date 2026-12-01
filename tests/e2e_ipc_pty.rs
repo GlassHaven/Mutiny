@@ -1,3 +1,4 @@
+#![cfg(unix)]
 use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};

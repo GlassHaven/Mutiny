@@ -17,6 +17,7 @@ pub const ZSH_ZPROFILE: &str = include_str!("shell_integration/zsh_zprofile.sh")
 pub const ZSH_ZSHRC: &str = include_str!("shell_integration/zsh_zshrc.sh");
 pub const FISH: &str = include_str!("shell_integration/fish.fish");
 pub const NU: &str = include_str!("shell_integration/nu.nu");
+pub const PWSH: &str = include_str!("shell_integration/pwsh.ps1");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShellKind {
@@ -24,21 +25,27 @@ pub enum ShellKind {
     Zsh,
     Fish,
     Nushell,
-    /// Not a shell we ship integration for (dash, sh, a custom program).
+    PowerShell,
+    /// Not a shell we ship integration for (dash, sh, cmd, a custom program).
     Other,
 }
 
-/// Classifies by basename, tolerating a leading '-' that marks a login shell.
+/// Classifies by basename, tolerating a leading '-' that marks a login shell
+/// and a trailing `.exe` on Windows.
 pub fn classify(program: &str) -> ShellKind {
-    let base = Path::new(program)
+    let normalized = program.replace('\\', "/");
+    let base = Path::new(&normalized)
         .file_name()
         .and_then(|s| s.to_str())
-        .unwrap_or(program);
-    match base.trim_start_matches('-') {
+        .unwrap_or(&normalized);
+    let lower = base.trim_start_matches('-').to_ascii_lowercase();
+    let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
+    match stem {
         "bash" => ShellKind::Bash,
         "zsh" => ShellKind::Zsh,
         "fish" => ShellKind::Fish,
         "nu" | "nushell" => ShellKind::Nushell,
+        "pwsh" | "powershell" => ShellKind::PowerShell,
         _ => ShellKind::Other,
     }
 }
@@ -74,6 +81,7 @@ pub fn install_assets(dir: &Path) -> io::Result<()> {
     write_atomic(&dir.join("zsh.sh"), ZSH)?;
     write_atomic(&dir.join("fish.fish"), FISH)?;
     write_atomic(&dir.join("nu.nu"), NU)?;
+    write_atomic(&dir.join("pwsh.ps1"), PWSH)?;
     let zdot = dir.join("zdot");
     write_atomic(&zdot.join(".zshenv"), ZSH_ZSHENV)?;
     write_atomic(&zdot.join(".zprofile"), ZSH_ZPROFILE)?;
@@ -94,8 +102,7 @@ fn nu_user_config(env_name: &str, file: &str) -> Option<PathBuf> {
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
-            std::env::var("HOME")
-                .ok()
+            crate::sys::user_home_dir()
                 .filter(|s| !s.is_empty())
                 .map(|h| PathBuf::from(h).join(".config"))
         })?;
@@ -170,6 +177,25 @@ pub fn prepare(
             inj.args.push(String::from("--env-config"));
             inj.args.push(dir.join("nu-env.nu").display().to_string());
         }
+        ShellKind::PowerShell => {
+            if existing_args.iter().any(|a| {
+                a.eq_ignore_ascii_case("-command")
+                    || a.eq_ignore_ascii_case("-c")
+                    || a.eq_ignore_ascii_case("-file")
+                    || a.eq_ignore_ascii_case("-f")
+                    || a.eq_ignore_ascii_case("-encodedcommand")
+            }) {
+                return Ok(None);
+            }
+            inj.args.extend(existing_args.iter().cloned());
+            inj.args.push(String::from("-NoLogo"));
+            inj.args.push(String::from("-NoExit"));
+            inj.args.push(String::from("-ExecutionPolicy"));
+            inj.args.push(String::from("Bypass"));
+            inj.args.push(String::from("-File"));
+            inj.args.push(dir.join("pwsh.ps1").display().to_string());
+            return Ok(Some(inj));
+        }
         ShellKind::Other => return Ok(None),
     }
 
@@ -189,6 +215,11 @@ mod tests {
         assert_eq!(classify("fish"), ShellKind::Fish);
         assert_eq!(classify("/usr/bin/nu"), ShellKind::Nushell);
         assert_eq!(classify("nushell"), ShellKind::Nushell);
+        assert_eq!(classify("pwsh"), ShellKind::PowerShell);
+        assert_eq!(
+            classify("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
+            ShellKind::PowerShell
+        );
         assert_eq!(classify("/bin/sh"), ShellKind::Other);
         assert_eq!(classify("/bin/dash"), ShellKind::Other);
         assert_eq!(classify("/usr/bin/python3"), ShellKind::Other);
@@ -206,6 +237,7 @@ mod tests {
             "zsh.sh",
             "fish.fish",
             "nu.nu",
+            "pwsh.ps1",
             "zdot/.zshenv",
             "zdot/.zprofile",
             "zdot/.zshrc",
@@ -213,7 +245,7 @@ mod tests {
             assert!(dir.join(name).is_file(), "missing {name}");
         }
         // Every snippet emits the markers the engine parses.
-        for body in [BASH, ZSH, FISH, NU] {
+        for body in [BASH, ZSH, FISH, NU, PWSH] {
             assert!(body.contains("133;A"), "snippet missing prompt marker");
             assert!(body.contains("133;C"), "snippet missing command marker");
             assert!(body.contains("133;D"), "snippet missing finish marker");

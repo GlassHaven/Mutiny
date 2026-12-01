@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! End-to-end M3.4 tests:
 //! 1. Unified hierarchical `session-tree` (`Local Sessions` with `meta` root +
 //!    indented organs + `OSC 133;C` busy / `!attention` rollups, `SSH Hosts`,

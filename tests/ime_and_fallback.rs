@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! IME commit path and font fallback.
 //!
 //! GTK must be initialized and used from one thread, and libtest runs each

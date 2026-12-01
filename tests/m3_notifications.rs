@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! End-to-end M3.3 tests:
 //! 1. Unfocused `OSC 133;C` -> `OSC 133;D;<exit>` long-command detector
 //!    (`long_command_secs`, focus gating, `priority` `"default"` vs `"high"`,

@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Mouse reporting: when a program asks for mouse events, the wheel and clicks
 //! belong to it, not to mutiny's scrollback and selection.
 //!

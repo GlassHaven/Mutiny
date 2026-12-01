@@ -1,9 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::net::SocketAddr;
-use std::os::fd::AsRawFd;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::{Rc, Weak};
@@ -22,9 +20,10 @@ use crate::engine::{
 };
 use crate::http_mcp::{PAIRING_TIMEOUT, PairingOutcome, PairingRequest};
 use crate::ipc::{
-    AuditDecision, AuditEntry, CarrierRole, ConsentMode, ConsentOutcome, IpcEnvelope, IpcRequest,
-    IpcResponse, PeerIdentity, action_catalog, bind_socket, carrier_permits_peer, consent_outcome,
-    default_audit_path, peer_credentials, read_envelope, server_uid, write_response,
+    AuditDecision, AuditEntry, CarrierRole, ConsentMode, ConsentOutcome, IpcEnvelope,
+    IpcListener as UnixListener, IpcRequest, IpcResponse, IpcStream as UnixStream, PeerIdentity,
+    action_catalog, bind_socket, carrier_permits_peer, consent_outcome, default_audit_path,
+    peer_credentials, read_envelope, server_uid, write_response,
 };
 use crate::mux::{
     self, DISCOVERY_BYTES_PER_TICK, HostState, MAX_CONCURRENT_DISCOVERIES, MAX_DISCOVERY_BYTES,
@@ -240,10 +239,10 @@ impl PendingSharedBeacon {
             .stderr(Stdio::piped())
             .spawn()?;
         if let Some(out) = child.stdout.as_ref() {
-            set_nonblocking(out.as_raw_fd());
+            crate::sys::set_child_pipe_nonblocking(out);
         }
         if let Some(err) = child.stderr.as_ref() {
-            set_nonblocking(err.as_raw_fd());
+            crate::sys::set_child_pipe_nonblocking(err);
         }
         Ok(Self {
             program,
@@ -3067,18 +3066,13 @@ impl AppController {
         effect: MuxEffect,
         reply: Option<UnixStream>,
     ) -> io::Result<()> {
-        let child = Command::new(program)
-            .args(argv)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+        let child = spawn_command_with_wsl_fallback(program, argv)
             .map_err(|e| io::Error::new(e.kind(), format!("could not run {program}: {e}")))?;
         if let Some(out) = child.stdout.as_ref() {
-            set_nonblocking(out.as_raw_fd());
+            crate::sys::set_child_pipe_nonblocking(out);
         }
         if let Some(err) = child.stderr.as_ref() {
-            set_nonblocking(err.as_raw_fd());
+            crate::sys::set_child_pipe_nonblocking(err);
         }
         let timeout = Duration::from_millis(self.config.borrow().discovery_timeout_ms);
         self.mux_commands.borrow_mut().push(PendingMuxCommand {
@@ -3300,17 +3294,11 @@ impl AppController {
         let opts = self.config.borrow().sessions.clone();
         let program = mux::local_program(kind, &opts);
         let argv = mux::discovery_argv(kind, &opts);
-        let Ok(mut child) = Command::new(&program)
-            .args(&argv)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-        else {
+        let Ok(mut child) = spawn_command_with_wsl_fallback(&program, &argv) else {
             return false;
         };
         if let Some(out) = child.stdout.as_ref() {
-            set_nonblocking(out.as_raw_fd());
+            crate::sys::set_child_pipe_nonblocking(out);
         }
         let mut buf = Vec::new();
         let deadline = Instant::now() + Duration::from_millis(250);
@@ -3381,8 +3369,8 @@ impl AppController {
         }
         let opts = self.config.borrow().sessions.clone();
         let command = match (host, create) {
-            (None, false) => mux::attach_argv(kind, name, &opts),
-            (None, true) => mux::create_argv(kind, name, &opts),
+            (None, false) => wrap_local_mux_for_wsl(mux::attach_argv(kind, name, &opts)),
+            (None, true) => wrap_local_mux_for_wsl(mux::create_argv(kind, name, &opts)),
             (Some(host), false) => mux::remote_attach_argv(host, kind, name, &opts)
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?,
             (Some(host), true) => mux::remote_create_argv(host, kind, name, &opts)
@@ -3775,24 +3763,28 @@ impl AppController {
             ),
             Some(host) => mux::remote_discovery_argv(host, kind, &opts)?,
         };
-        let child = Command::new(&program)
-            .args(&argv)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| {
-                if e.kind() == io::ErrorKind::NotFound {
-                    format!("{}: not installed ({program})", kind.label())
-                } else {
-                    format!("{}: could not run {program}: {e}", kind.label())
-                }
-            })?;
+        let child = (if host.is_none() {
+            spawn_command_with_wsl_fallback(&program, &argv)
+        } else {
+            Command::new(&program)
+                .args(&argv)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+        })
+        .map_err(|e| {
+            if e.kind() == io::ErrorKind::NotFound {
+                format!("{}: not installed ({program})", kind.label())
+            } else {
+                format!("{}: could not run {program}: {e}", kind.label())
+            }
+        })?;
         if let Some(out) = child.stdout.as_ref() {
-            set_nonblocking(out.as_raw_fd());
+            crate::sys::set_child_pipe_nonblocking(out);
         }
         if let Some(err) = child.stderr.as_ref() {
-            set_nonblocking(err.as_raw_fd());
+            crate::sys::set_child_pipe_nonblocking(err);
         }
         let started = Instant::now();
         let timeout = Duration::from_millis(self.config.borrow().discovery_timeout_ms);
@@ -4329,13 +4321,18 @@ impl AppController {
             }
             ActionId::NewTab => {
                 // New Tab follows the preferred multiplexer. `none` keeps the
-                // plain-shell behaviour. The IPC SpawnTab verb deliberately
-                // stays plain: agents and scripts ask for a shell explicitly.
+                // plain-shell behaviour, and if the preferred multiplexer is
+                // not installed on this machine, fall back to a plain shell
+                // rather than silently failing to open a tab.
                 let preferred = self.config.borrow().preferred_mux;
                 match preferred {
                     Some(kind) => {
-                        let _ =
-                            self.new_session(Some(kind), None, mux::SessionMode::Tab, active_win);
+                        if let Err(err) =
+                            self.new_session(Some(kind), None, mux::SessionMode::Tab, active_win)
+                            && err.kind() == io::ErrorKind::NotFound
+                        {
+                            let _ = self.create_tab(active_win, None);
+                        }
                     }
                     None => {
                         let _ = self.create_tab(active_win, None);
@@ -4903,7 +4900,7 @@ impl AppController {
     ) {
         // Identity comes from the kernel, before anything the client wrote is
         // trusted. A peer from another uid is refused outright.
-        let cred = match peer_credentials(&stream) {
+        let cred = match peer_credentials(&mut stream) {
             Ok(cred) if carrier_permits_peer(&cred, server_uid()) => cred,
             Ok(cred) => {
                 let _ = write_response(
@@ -6969,42 +6966,89 @@ fn now_ms() -> u64 {
 }
 
 fn ssh_config_path() -> PathBuf {
-    std::env::var("HOME")
+    crate::sys::user_home_dir()
         .map(|h| PathBuf::from(h).join(".ssh").join("config"))
-        .unwrap_or_else(|_| PathBuf::from(".ssh/config"))
+        .unwrap_or_else(|| PathBuf::from(".ssh/config"))
 }
 
-/// Pipes must be nonblocking so a tick never waits on a child.
-fn set_nonblocking(fd: i32) {
-    unsafe {
-        let flags = libc::fcntl(fd, libc::F_GETFL);
-        if flags >= 0 {
-            libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+fn spawn_command_with_wsl_fallback(
+    program: &str,
+    argv: &[String],
+) -> io::Result<std::process::Child> {
+    match Command::new(program)
+        .args(argv)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => Ok(child),
+        #[cfg(windows)]
+        Err(err)
+            if err.kind() == io::ErrorKind::NotFound && matches!(program, "tmux" | "zellij") =>
+        {
+            Command::new("wsl.exe")
+                .arg("--")
+                .arg(program)
+                .args(argv)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|_| err)
         }
+        Err(err) => Err(err),
     }
 }
 
-/// Drains up to the shared per-tick budget. Bytes past `MAX_DISCOVERY_BYTES`
-/// are read and discarded rather than left in the pipe: a child that fills the
-/// pipe buffer would block forever and `try_wait` would never fire.
-fn drain_bounded<R: Read>(reader: &mut R, sink: &mut Vec<u8>, budget: &mut usize) {
-    let mut buf = [0u8; 8192];
-    while *budget > 0 {
-        let want = (*budget).min(buf.len());
-        match reader.read(&mut buf[..want]) {
-            Ok(0) => break,
-            Ok(n) => {
-                *budget -= n;
-                if sink.len() < MAX_DISCOVERY_BYTES {
-                    let keep = (MAX_DISCOVERY_BYTES - sink.len()).min(n);
-                    sink.extend_from_slice(&buf[..keep]);
-                }
-            }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(_) => break,
+fn wrap_local_mux_for_wsl((program, argv): (String, Vec<String>)) -> (String, Vec<String>) {
+    #[cfg(windows)]
+    if matches!(program.as_str(), "tmux" | "zellij")
+        && !program_exists_on_path(&program)
+        && program_exists_on_path("wsl.exe")
+    {
+        let mut wrapped = Vec::with_capacity(argv.len() + 2);
+        wrapped.push(String::from("--"));
+        wrapped.push(program);
+        wrapped.extend(argv);
+        return (String::from("wsl.exe"), wrapped);
+    }
+    (program, argv)
+}
+
+#[cfg(windows)]
+fn program_exists_on_path(name: &str) -> bool {
+    let p = Path::new(name);
+    if p.components().count() > 1 {
+        return p.is_file();
+    }
+    let Some(paths) = std::env::var_os("PATH") else {
+        return false;
+    };
+    for dir in std::env::split_paths(&paths) {
+        if dir.join(name).is_file() || dir.join(format!("{name}.exe")).is_file() {
+            return true;
         }
     }
+    false
+}
+
+/// Drains up to the shared per-tick budget without blocking. Bytes past
+/// `MAX_DISCOVERY_BYTES` are read and discarded rather than left in the pipe: a
+/// child that fills the pipe buffer would block forever and `try_wait` would
+/// never fire.
+#[cfg(unix)]
+fn drain_bounded<R: io::Read>(reader: &mut R, sink: &mut Vec<u8>, budget: &mut usize) {
+    crate::sys::drain_child_pipe_bounded(reader, sink, budget, MAX_DISCOVERY_BYTES);
+}
+
+#[cfg(windows)]
+fn drain_bounded<R: io::Read + std::os::windows::io::AsRawHandle>(
+    reader: &mut R,
+    sink: &mut Vec<u8>,
+    budget: &mut usize,
+) {
+    crate::sys::drain_child_pipe_bounded(reader, sink, budget, MAX_DISCOVERY_BYTES);
 }
 
 /// Turns one child's output into sessions or an actionable error. A non-zero

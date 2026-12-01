@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The app icon must actually resolve through GTK's icon theme, not just exist
 //! on disk. Needs a display; CI runs it under Xvfb. One test function because
 //! GTK needs a single thread.

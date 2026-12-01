@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Creating and renaming multiplexer sessions, against real tmux on a private
 //! socket so the developer's live sessions are never touched.
 

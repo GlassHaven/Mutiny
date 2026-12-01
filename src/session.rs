@@ -56,9 +56,10 @@ pub struct SessionState {
 }
 
 pub fn session_path() -> PathBuf {
+    let home = crate::sys::user_home_dir();
     session_path_from(
         std::env::var("XDG_STATE_HOME").ok().as_deref(),
-        std::env::var("HOME").ok().as_deref(),
+        home.as_deref(),
     )
 }
 

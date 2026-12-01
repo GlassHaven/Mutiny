@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The tab strip must adapt to the window, never stretch it. Ian's dogfooding
 //! bug: opening ~17 session tabs made the window grow horizontally, because a
 //! horizontal Box's minimum width is the sum of its children.

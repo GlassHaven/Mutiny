@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Session discovery and attach, end to end.
 //!
 //! Every tmux command here runs on a PRIVATE `-S` socket created per test and

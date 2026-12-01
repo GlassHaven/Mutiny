@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! End-to-end smoke test against the REAL binary: launch, act, save, quit,
 //! relaunch, and check the layout came back.
 //!

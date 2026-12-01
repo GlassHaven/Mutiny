@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The drawn cursor must sit exactly on alacritty's grid cursor, and the text
 //! must occupy exactly its cells.
 //!

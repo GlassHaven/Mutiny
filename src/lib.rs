@@ -16,5 +16,6 @@ pub mod peers;
 pub mod policy;
 pub mod session;
 pub mod shell_integration;
+pub mod sys;
 pub mod topology;
 pub mod ui;

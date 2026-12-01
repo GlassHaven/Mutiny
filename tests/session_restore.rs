@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Session restore end to end: a saved bundle must reproduce geometry, split
 //! ratios, working directories, and scrollback in a fresh controller, with
 //! fresh shells rather than restored processes.

@@ -1,0 +1,46 @@
+# Maintainer: GlassHaven <https://github.com/GlassHaven/Mutiny>
+pkgname=mutiny
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Pure Rust and GTK4 desktop terminal with pane mobility and consent-gated MCP"
+arch=('x86_64' 'aarch64')
+url="https://github.com/GlassHaven/Mutiny"
+license=('AGPL-3.0-or-later')
+depends=('gtk4>=4.22' 'glib-networking' 'hicolor-icon-theme')
+makedepends=('cargo' 'pkgconf')
+optdepends=(
+  'tmux: multiplexer session constellation and shared attach'
+  'zellij: multiplexer session discovery and shared attach'
+  'openssh: remote SSH session discovery and attach'
+)
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "Mutiny-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's|host: ||p')"
+}
+
+build() {
+  cd "Mutiny-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd "Mutiny-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  WAYLAND_DISPLAY="" DISPLAY="" cargo test --frozen -- --test-threads=1
+}
+
+package() {
+  cd "Mutiny-${pkgver}"
+  install -Dm0755 "target/release/mutiny" "${pkgdir}/usr/bin/mutiny"
+  "${pkgdir}/usr/bin/mutiny" install-desktop \
+    --data-dir "${pkgdir}/usr/share" \
+    --exec /usr/bin/mutiny >/dev/null
+  install -Dm0644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm0644 NOTICE "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE"
+}

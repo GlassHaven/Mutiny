@@ -524,7 +524,8 @@ impl TerminalView {
                 .current_event()
                 .map(|e| e.modifier_state())
                 .unwrap_or_else(gdk::ModifierType::empty);
-            let ctrl_held = mods.contains(gdk::ModifierType::CONTROL_MASK);
+            let ctrl_held = mods.contains(gdk::ModifierType::CONTROL_MASK)
+                || (cfg!(target_os = "macos") && mods.contains(gdk::ModifierType::META_MASK));
             let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
             if let (Some(pid), Some(ctrl)) = (view.pane_id(), view.upgrade_controller()) {
                 if ctrl_held {
@@ -582,9 +583,14 @@ impl TerminalView {
         let alt_mod = state.contains(gdk::ModifierType::ALT_MASK);
         let super_mod = state.contains(gdk::ModifierType::SUPER_MASK);
 
-        // `Ctrl+0` resets transient `Ctrl+Scroll` window zoom back to 100%
-        // (`config.font.size`) without colliding with any ASCII control code.
-        if ctrl_mod
+        let meta_mod = state.contains(gdk::ModifierType::META_MASK);
+
+        // `Ctrl+0` (and `Cmd+0` on macOS) resets transient `Ctrl+Scroll` window
+        // zoom back to 100% (`config.font.size`) without colliding with any
+        // ASCII control code.
+        let zoom_reset_chord =
+            (ctrl_mod && !meta_mod) || (cfg!(target_os = "macos") && meta_mod && !ctrl_mod);
+        if zoom_reset_chord
             && !shift_mod
             && !alt_mod
             && !super_mod

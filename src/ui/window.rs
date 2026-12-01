@@ -207,9 +207,11 @@ impl MutinyWindow {
             let win_for_zoom = window_id;
             let acc = Rc::new(Cell::new(0.0f64));
             tab_zoom_scroll.connect_scroll(move |sc, _dx, dy| {
-                let ctrl_held = sc
-                    .current_event()
-                    .is_some_and(|e| e.modifier_state().contains(gdk::ModifierType::CONTROL_MASK));
+                let ctrl_held = sc.current_event().is_some_and(|e| {
+                    let st = e.modifier_state();
+                    st.contains(gdk::ModifierType::CONTROL_MASK)
+                        || (cfg!(target_os = "macos") && st.contains(gdk::ModifierType::META_MASK))
+                });
                 if !ctrl_held {
                     acc.set(0.0);
                     return glib::Propagation::Proceed;
@@ -819,7 +821,9 @@ impl MutinyWindow {
                     }
                     _ => {}
                 }
-            } else if mods == gdk::ModifierType::ALT_MASK {
+            } else if mods == gdk::ModifierType::ALT_MASK
+                || (cfg!(target_os = "macos") && mods == gdk::ModifierType::META_MASK)
+            {
                 let num = match keyval {
                     gdk::Key::_1 | gdk::Key::KP_1 => Some(1),
                     gdk::Key::_2 | gdk::Key::KP_2 => Some(2),
