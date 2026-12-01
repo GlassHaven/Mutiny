@@ -536,7 +536,7 @@ fn osc133_long_command_detector_respects_threshold_focus_priority_and_never_leak
                 .workspace
                 .borrow()
                 .pane(pid)
-                .is_some_and(|e| e.command_running())
+                .is_some_and(|e| e.is_command_running())
             {
                 break;
             }
