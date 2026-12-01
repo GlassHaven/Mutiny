@@ -44,8 +44,22 @@ fn raw_win_peer_helper() {
         let resp = send_envelope(&sock_path, &env_req, Duration::from_secs(5))
             .unwrap_or_else(|e| IpcResponse::err(e.to_string()));
         let out = serde_json::to_string(&resp).expect("serialize resp");
-        writeln!(stdout, "{out}").expect("write stdout");
-        stdout.flush().expect("flush stdout");
+        let _ = writeln!(stdout, "MUTINY_WIN_REPLY {out}");
+        let _ = stdout.flush();
+    }
+}
+
+fn read_peer_reply(mut reader: BufReader<std::process::ChildStdout>) -> String {
+    loop {
+        let mut line = String::new();
+        let n = reader.read_line(&mut line).expect("read peer stdout");
+        assert!(
+            n > 0,
+            "peer process exited before emitting MUTINY_WIN_REPLY"
+        );
+        if let Some(rest) = line.strip_prefix("MUTINY_WIN_REPLY ") {
+            return rest.trim().to_owned();
+        }
     }
 }
 
@@ -212,17 +226,13 @@ fn conpty_powershell_osc133_and_ipc_operator_agent_isolation() {
     // Granted process A succeeds without a GUI window (`Allow Session` matches its kernel PID).
     writeln!(proc_a.stdin.as_mut().unwrap(), "{call_req}").unwrap();
     proc_a.stdin.as_mut().unwrap().flush().unwrap();
-    let mut reader_a = BufReader::new(proc_a.stdout.take().unwrap());
-    let handle_a = std::thread::spawn(move || {
-        let mut line = String::new();
-        reader_a.read_line(&mut line).unwrap();
-        line
-    });
+    let reader_a = BufReader::new(proc_a.stdout.take().unwrap());
+    let handle_a = std::thread::spawn(move || read_peer_reply(reader_a));
     while !handle_a.is_finished() {
         ctrl.poll_once();
         std::thread::sleep(Duration::from_millis(4));
     }
-    let resp_a: IpcResponse = serde_json::from_str(handle_a.join().unwrap().trim()).unwrap();
+    let resp_a: IpcResponse = serde_json::from_str(&handle_a.join().unwrap()).unwrap();
     assert!(
         matches!(resp_a, IpcResponse::Ok { .. }),
         "granted PID A should pass: {resp_a:?}"
@@ -232,17 +242,13 @@ fn conpty_powershell_osc133_and_ipc_operator_agent_isolation() {
     // fails closed (no GUI window to prompt, and PID B != PID A).
     writeln!(proc_b.stdin.as_mut().unwrap(), "{call_req}").unwrap();
     proc_b.stdin.as_mut().unwrap().flush().unwrap();
-    let mut reader_b = BufReader::new(proc_b.stdout.take().unwrap());
-    let handle_b = std::thread::spawn(move || {
-        let mut line = String::new();
-        reader_b.read_line(&mut line).unwrap();
-        line
-    });
+    let reader_b = BufReader::new(proc_b.stdout.take().unwrap());
+    let handle_b = std::thread::spawn(move || read_peer_reply(reader_b));
     while !handle_b.is_finished() {
         ctrl.poll_once();
         std::thread::sleep(Duration::from_millis(4));
     }
-    let resp_b: IpcResponse = serde_json::from_str(handle_b.join().unwrap().trim()).unwrap();
+    let resp_b: IpcResponse = serde_json::from_str(&handle_b.join().unwrap()).unwrap();
     assert!(
         matches!(resp_b, IpcResponse::Error { .. }),
         "ungranted PID B claiming same label must fail closed on Windows: {resp_b:?}"
