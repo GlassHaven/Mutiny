@@ -31,8 +31,8 @@ UninstallDisplayIcon={app}\mutinyw.exe
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed=x64
+ArchitecturesInstallIn64BitMode=x64
 ChangesEnvironment=yes
 
 [Languages]
@@ -70,7 +70,7 @@ var
   OrigPath: string;
   AppDir: string;
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('addtopath') then
+  if (CurStep = ssPostInstall) and IsTaskSelected('addtopath') then
   begin
     AppDir := ExpandConstant('{app}');
     if NeedsAddPath(AppDir) then

@@ -528,6 +528,27 @@ fn osc133_long_command_detector_respects_threshold_focus_priority_and_never_leak
     );
     assert_eq!(ctrl.workspace.borrow().pane(pid).unwrap().attention(), None);
 
+    let wait_cmd_running = |ctrl: &std::rc::Rc<AppController>| {
+        let start_deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < start_deadline {
+            ctrl.poll_once();
+            if ctrl
+                .workspace
+                .borrow()
+                .pane(pid)
+                .is_some_and(|e| e.command_running())
+            {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        let hold_until = Instant::now() + Duration::from_millis(1200);
+        while Instant::now() < hold_until {
+            ctrl.poll_once();
+            thread::sleep(Duration::from_millis(15));
+        }
+    };
+
     // 2. Long command (>= 1s) while FOCUSED in active window: MUST NOT notify or relay.
     ctrl.set_force_window_focused_for_test(Some(true));
     ctrl.workspace
@@ -536,11 +557,7 @@ fn osc133_long_command_detector_respects_threshold_focus_priority_and_never_leak
         .unwrap()
         .write_to_pty(b"printf '\\033]133;C\\007FOCUSED_SECRET_SCROLLBACK_222\\n'\n")
         .unwrap();
-    let mid_wait = Instant::now() + Duration::from_millis(1100);
-    while Instant::now() < mid_wait {
-        ctrl.poll_once();
-        thread::sleep(Duration::from_millis(15));
-    }
+    wait_cmd_running(&ctrl);
     ctrl.workspace
         .borrow_mut()
         .pane_mut(pid)
@@ -571,11 +588,7 @@ fn osc133_long_command_detector_respects_threshold_focus_priority_and_never_leak
         .unwrap()
         .write_to_pty(b"printf '\\033]133;C\\007SUPER_SECRET_GAMMA_TOKEN_987654\\n'\n")
         .unwrap();
-    let run_ok = Instant::now() + Duration::from_millis(1100);
-    while Instant::now() < run_ok {
-        ctrl.poll_once();
-        thread::sleep(Duration::from_millis(15));
-    }
+    wait_cmd_running(&ctrl);
     ctrl.workspace
         .borrow_mut()
         .pane_mut(pid)
@@ -629,11 +642,7 @@ fn osc133_long_command_detector_respects_threshold_focus_priority_and_never_leak
         .unwrap()
         .write_to_pty(b"printf '\\033]133;C\\007SUPER_SECRET_CRASH_STACK_55555\\n'\n")
         .unwrap();
-    let run_fail = Instant::now() + Duration::from_millis(1100);
-    while Instant::now() < run_fail {
-        ctrl.poll_once();
-        thread::sleep(Duration::from_millis(15));
-    }
+    wait_cmd_running(&ctrl);
     ctrl.workspace
         .borrow_mut()
         .pane_mut(pid)

@@ -159,7 +159,7 @@ if [[ -n "$ISCC_BIN" ]]; then
   WIN_STAGE="$(cygpath -w "$STAGE")"
   WIN_OUT="$(cygpath -w "$OUT_DIR")"
   WIN_ISS="$(cygpath -w "${ROOT}/packaging/windows/mutiny.iss")"
-  "$ISCC_BIN" "/DMyAppVersion=${VERSION}" "/DStageDir=${WIN_STAGE}" "/DOutDir=${WIN_OUT}" "$WIN_ISS" >/dev/null
+  MSYS2_ARG_CONV_EXCL="*" "$ISCC_BIN" "/DMyAppVersion=${VERSION}" "/DStageDir=${WIN_STAGE}" "/DOutDir=${WIN_OUT}" "$WIN_ISS" >/dev/null
   SETUP_NAME="Mutiny-v${VERSION}-windows-x86_64-setup.exe"
   (cd "$OUT_DIR" && sha256sum "$SETUP_NAME" > "${SETUP_NAME}.sha256")
   echo "built ${OUT_DIR}/${SETUP_NAME}"

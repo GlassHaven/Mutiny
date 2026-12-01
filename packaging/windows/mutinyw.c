@@ -3,8 +3,12 @@
  * CREATE_NO_WINDOW so opening Mutiny from Explorer never flashes a console box,
  * while `mutiny.exe` itself stays a standard console binary for `ctl` and `mcp`.
  */
+#ifndef UNICODE
 #define UNICODE
+#endif
+#ifndef _UNICODE
 #define _UNICODE
+#endif
 #include <windows.h>
 #include <wchar.h>
 
