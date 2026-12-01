@@ -239,9 +239,9 @@ pub fn install() -> io::Result<InstallReport> {
     let exec = resolve_install_exec(appimage.as_deref())?;
     #[cfg(target_os = "macos")]
     {
-        let home = std::env::var("HOME").unwrap_or_else(|_| String::from("."));
+        let home = crate::sys::user_home_dir().unwrap_or_else(|| String::from("."));
         let apps_dir = PathBuf::from(home).join("Applications");
-        return install_macos_app(&apps_dir, &exec);
+        install_macos_app(&apps_dir, &exec)
     }
     #[cfg(not(target_os = "macos"))]
     {

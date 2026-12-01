@@ -158,7 +158,6 @@ impl DesktopNotifier for DBusNotifier {
         #[cfg(windows)]
         {
             let _ = (app_name, title, body);
-            return;
         }
         #[cfg(not(windows))]
         if let Err(err) = send(app_name, title, body) {
@@ -185,6 +184,7 @@ fn send_macos(title: &str, body: &str) -> Result<(), String> {
         .map_err(|e| format!("osascript failed: {e}"))
 }
 
+#[cfg(not(windows))]
 fn send(app_name: &str, title: &str, body: &str) -> Result<u32, String> {
     let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .map_err(|e| format!("no session bus: {e}"))?;

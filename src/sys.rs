@@ -428,7 +428,7 @@ pub fn windows_tcp_peer_pid(server_port: u16, peer_port: u16) -> i32 {
 
 /// Bounded child termination for ConPTY child handles on Windows (`PaneEngine::drop`).
 #[cfg(windows)]
-pub fn windows_terminate_process_bounded(handle: *mut core::ffi::c_void) {
+pub(crate) fn windows_terminate_process_bounded(handle: *mut core::ffi::c_void) {
     use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
     use windows_sys::Win32::System::Threading::{TerminateProcess, WaitForSingleObject};
     if handle.is_null() {

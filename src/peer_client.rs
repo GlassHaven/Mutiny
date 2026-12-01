@@ -4003,8 +4003,13 @@ mod tests {
 
         // The same unauthenticated response is not acceptable for a non-loopback
         // peer: CGNAT/private routing alone cannot establish the loopback exception.
+        let non_loopback_ip = {
+            let udp = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+            udp.connect("198.51.100.1:80").unwrap();
+            udp.local_addr().unwrap().ip().to_string()
+        };
         let (base_url, j3) = spawn_one_shot_mcp(true);
-        let non_loopback_url = base_url.replace("127.0.0.1", &crate::mux::local_hostname());
+        let non_loopback_url = base_url.replace("127.0.0.1", &non_loopback_ip);
         let err = run_pair_outbound(11, "not-loopback", &non_loopback_url, None, false, true)
             .expect_err("non-loopback endpoint must not inherit loopback auto-trust");
         assert!(err.contains("loopback"), "unexpected refusal: {err}");
@@ -4169,8 +4174,13 @@ mod tests {
                 let cert = gtk4::gio::TlsCertificate::from_files(cert_path, key_path)
                     .map_err(|e| e.to_string())?;
                 let (tcp, _) = listener.accept().map_err(|e| e.to_string())?;
+                #[cfg(unix)]
                 let socket = gtk4::gio::Socket::from_fd(std::os::fd::OwnedFd::from(tcp))
                     .map_err(|e| e.to_string())?;
+                #[cfg(windows)]
+                let socket =
+                    gtk4::gio::Socket::from_socket(std::os::windows::io::OwnedSocket::from(tcp))
+                        .map_err(|e| e.to_string())?;
                 let tcp = socket.connection_factory_create_connection();
                 let server = gtk4::gio::TlsServerConnection::new(&tcp, Some(&cert))
                     .map_err(|e| e.to_string())?;

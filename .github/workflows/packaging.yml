@@ -59,8 +59,8 @@ jobs:
             -w /work \
             ubuntu:26.04 bash -euxo pipefail -c '
               export DEBIAN_FRONTEND=noninteractive
-              apt-get update -qq
-              apt-get install -y -qq --no-install-recommends \
+              apt-get -o Acquire::Retries=5 update -qq
+              apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
                 build-essential pkg-config libgtk-4-dev glib-networking \
                 ca-certificates curl git squashfs-tools dpkg-dev binutils file >/dev/null
               ver=$(pkg-config --modversion gtk4)
@@ -85,8 +85,8 @@ jobs:
             -v "$PWD/dist-linux:/dist:ro" \
             ubuntu:24.04 bash -euo pipefail -c '
               export DEBIAN_FRONTEND=noninteractive
-              apt-get update -qq
-              apt-get install -y -qq --no-install-recommends \
+              apt-get -o Acquire::Retries=5 update -qq
+              apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
                 xvfb xauth libgl1 libegl1 libgles2 libx11-6 fonts-dejavu-core fontconfig >/dev/null
               ! dpkg -l libgtk-4-1 >/dev/null 2>&1
               APPIMG=$(ls /dist/Mutiny-v*-linux-${{ matrix.arch }}.AppImage | head -1)
@@ -114,8 +114,8 @@ jobs:
             -v "$PWD/dist-linux:/dist:ro" \
             ubuntu:26.04 bash -euo pipefail -c '
               export DEBIAN_FRONTEND=noninteractive
-              apt-get update -qq
-              apt-get install -y -qq --no-install-recommends \
+              apt-get -o Acquire::Retries=5 update -qq
+              apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
                 /dist/mutiny_*_${{ matrix.deb_arch }}.deb xvfb xauth fonts-dejavu-core >/dev/null
               test -f /usr/share/applications/dev.mutiny.Terminal.desktop
               export MUTINY_SOCKET=/tmp/mutiny-deb.sock
@@ -197,6 +197,7 @@ jobs:
                 mkdir -p ~/build/src/Mutiny-1.0.0
                 cp -a /work/. ~/build/src/Mutiny-1.0.0/
                 rm -rf ~/build/src/Mutiny-1.0.0/target ~/build/src/Mutiny-1.0.0/dist*
+                (cd ~/build/src/Mutiny-1.0.0 && cargo fetch --locked)
                 cp /work/packaging/arch/PKGBUILD ~/build/PKGBUILD
                 cd ~/build
                 makepkg --noextract --nocheck --noconfirm
