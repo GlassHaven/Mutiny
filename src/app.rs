@@ -3429,8 +3429,8 @@ impl AppController {
         }
         let opts = self.config.borrow().sessions.clone();
         let command = match (host, create) {
-            (None, false) => wrap_local_mux_for_wsl(mux::attach_argv(kind, name, &opts)),
-            (None, true) => wrap_local_mux_for_wsl(mux::create_argv(kind, name, &opts)),
+            (None, false) => resolve_local_mux_command(mux::attach_argv(kind, name, &opts))?,
+            (None, true) => resolve_local_mux_command(mux::create_argv(kind, name, &opts))?,
             (Some(host), false) => mux::remote_attach_argv(host, kind, name, &opts)
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?,
             (Some(host), true) => mux::remote_create_argv(host, kind, name, &opts)
@@ -7089,22 +7089,32 @@ fn ssh_config_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(".ssh/config"))
 }
 
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 fn spawn_command_with_wsl_fallback(
     program: &str,
     argv: &[String],
 ) -> io::Result<std::process::Child> {
-    match Command::new(program)
-        .args(argv)
+    let mut cmd = Command::new(program);
+    cmd.args(argv)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    match cmd.spawn() {
         Ok(child) => Ok(child),
         #[cfg(windows)]
         Err(err)
-            if err.kind() == io::ErrorKind::NotFound && matches!(program, "tmux" | "zellij") =>
+            if err.kind() == io::ErrorKind::NotFound
+                && matches!(program, "tmux" | "zellij")
+                && wsl_has_distro() =>
         {
+            use std::os::windows::process::CommandExt;
             Command::new("wsl.exe")
                 .arg("--")
                 .arg(program)
@@ -7112,6 +7122,7 @@ fn spawn_command_with_wsl_fallback(
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
+                .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
                 .map_err(|_| err)
         }
@@ -7119,19 +7130,96 @@ fn spawn_command_with_wsl_fallback(
     }
 }
 
-fn wrap_local_mux_for_wsl((program, argv): (String, Vec<String>)) -> (String, Vec<String>) {
+fn resolve_local_mux_command(
+    (program, argv): (String, Vec<String>),
+) -> io::Result<(String, Vec<String>)> {
     #[cfg(windows)]
-    if matches!(program.as_str(), "tmux" | "zellij")
-        && !program_exists_on_path(&program)
-        && program_exists_on_path("wsl.exe")
-    {
-        let mut wrapped = Vec::with_capacity(argv.len() + 2);
-        wrapped.push(String::from("--"));
-        wrapped.push(program);
-        wrapped.extend(argv);
-        return (String::from("wsl.exe"), wrapped);
+    if matches!(program.as_str(), "tmux" | "zellij") && !program_exists_on_path(&program) {
+        if wsl_has_program(&program) {
+            let mut wrapped = Vec::with_capacity(argv.len() + 2);
+            wrapped.push(String::from("--"));
+            wrapped.push(program);
+            wrapped.extend(argv);
+            return Ok((String::from("wsl.exe"), wrapped));
+        }
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("{program} is not installed locally or in WSL"),
+        ));
     }
-    (program, argv)
+    Ok((program, argv))
+}
+
+#[cfg(windows)]
+fn wsl_has_distro() -> bool {
+    static HAS_DISTRO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *HAS_DISTRO.get_or_init(|| {
+        if !program_exists_on_path("wsl.exe") {
+            return false;
+        }
+        use std::os::windows::process::CommandExt;
+        let Ok(out) = Command::new("wsl.exe")
+            .args(["-l", "-q"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        else {
+            return false;
+        };
+        out.status.success() && wsl_distro_list_non_empty(&out.stdout)
+    })
+}
+
+#[cfg(windows)]
+fn wsl_has_program(program: &str) -> bool {
+    if !wsl_has_distro() {
+        return false;
+    }
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<String, bool>>> =
+        std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock()
+        && let Some(&cached) = guard.get(program)
+    {
+        return cached;
+    }
+    use std::os::windows::process::CommandExt;
+    let found = Command::new("wsl.exe")
+        .args(["--", "sh", "-c", "command -v \"$1\" >/dev/null 2>&1", "_"])
+        .arg(program)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(program.to_owned(), found);
+    }
+    found
+}
+
+/// Parses `wsl.exe -l -q` stdout (UTF-16LE on Windows, or UTF-8) and reports
+/// whether at least one distro name is present.
+#[cfg(any(windows, test))]
+fn wsl_distro_list_non_empty(bytes: &[u8]) -> bool {
+    let text = if bytes.contains(&0) {
+        let units: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    };
+    text.lines().any(|line| {
+        !line
+            .trim_matches([' ', '\t', '\r', '\n', '\0', '\u{feff}'])
+            .is_empty()
+    })
 }
 
 #[cfg(windows)]
@@ -7249,5 +7337,22 @@ mod policy_expiry_tests {
         assert!(ctrl.installed_policies().is_empty());
         assert!(ctrl.policy_uses.borrow().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wsl_distro_list_handles_utf16le_and_empty_outputs() {
+        let utf16_ubuntu: Vec<u8> = "Ubuntu-24.04\r\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert!(wsl_distro_list_non_empty(&utf16_ubuntu));
+
+        let utf16_blank: Vec<u8> = "\u{feff}\r\n  \r\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert!(!wsl_distro_list_non_empty(&utf16_blank));
+        assert!(!wsl_distro_list_non_empty(b""));
+        assert!(wsl_distro_list_non_empty(b"Debian\n"));
     }
 }
