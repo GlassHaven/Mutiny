@@ -46,11 +46,11 @@ Name: "addtopath"; Description: "Add Mutiny (`mutiny ctl`, `mutiny mcp`) to your
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Mutiny"; Filename: "{app}\mutinyw.exe"; IconFilename: "{app}\Mutiny.ico"; Comment: "Pure Rust and GTK4 terminal for humans and agents"
-Name: "{autodesktop}\Mutiny"; Filename: "{app}\mutinyw.exe"; IconFilename: "{app}\Mutiny.ico"; Tasks: desktopicon
+Name: "{autoprograms}\Mutiny"; Filename: "{app}\mutinyw.exe"; WorkingDir: "{%USERPROFILE|{userdocs}}"; IconFilename: "{app}\Mutiny.ico"; Comment: "Pure Rust and GTK4 terminal for humans and agents"
+Name: "{autodesktop}\Mutiny"; Filename: "{app}\mutinyw.exe"; WorkingDir: "{%USERPROFILE|{userdocs}}"; IconFilename: "{app}\Mutiny.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\mutinyw.exe"; Description: "{cm:LaunchProgram,Mutiny}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\mutinyw.exe"; WorkingDir: "{%USERPROFILE|{userdocs}}"; Description: "{cm:LaunchProgram,Mutiny}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function NeedsAddPath(Param: string): boolean;
