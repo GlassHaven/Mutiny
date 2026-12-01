@@ -76,7 +76,10 @@ jobs:
               cp /etc/apt/sources.list.d/ubuntu.sources /tmp/ubuntu.sources.orig
               for m in $mirrors; do
                 sed "s|$orig|$m|g; s|http://security.ubuntu.com/ubuntu/|$m|g" /tmp/ubuntu.sources.orig > /etc/apt/sources.list.d/ubuntu.sources
-                if apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 update -qq && [ -n "$(apt-cache policy build-essential | grep Candidate: | grep -v none || true)" ]; then
+                rm -rf /var/lib/apt/lists/*
+                if apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 update -qq \
+                  && [ -n "$(apt-cache policy libgtk-4-dev | grep Candidate: | grep -v none || true)" ] \
+                  && [ -n "$(apt-cache policy squashfs-tools | grep Candidate: | grep -v none || true)" ]; then
                   apt_ready=1
                   break
                 fi

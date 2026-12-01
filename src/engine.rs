@@ -1056,7 +1056,10 @@ impl PaneEngine {
         let mut notifications = Vec::new();
         let mut buf = [0u8; 32 * 1024];
 
+        #[cfg(unix)]
         let mut slave_eof = false;
+        #[cfg(not(unix))]
+        let slave_eof = false;
         while let Some(pty) = self.pty.as_mut() {
             let read_res = pty.reader().read(&mut buf);
             match read_res {
