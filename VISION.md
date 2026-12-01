@@ -32,7 +32,7 @@ That combination is the position. A terminal that renders beautifully but expose
 
 ## Primary user
 
-A Linux desktop power user on Wayland or X11, KDE Plasma or a GTK desktop, running concurrent local shells, remote sessions, and AI agents, including cross-device workflows driven from or alongside Haven. macOS and Windows are out of scope.
+A desktop power user (Linux on Wayland or X11 as the flagship, plus macOS, FreeBSD, and Windows x86_64 builds) running concurrent local shells, remote sessions, and AI agents, including cross-device workflows driven from or alongside Haven.
 
 ## Principles
 
@@ -112,7 +112,8 @@ mutiny (single Rust binary: GTK4 GUI + `mutiny ctl` CLI + `mutiny mcp` server)
 ├── engine       PaneEngine: alacritty_terminal 0.26 + PTY + OSC 133/7/9;4 + quiescence + named keys
 ├── topology     Widget-free Workspace: PaneId arena + SplitNode + urgent_next + 8-slot ExitedPane ring
 ├── app          AppController: 4ms tick, IPC dispatch, consent/pairing/wait queues, peer alert inbox, audit ring
-├── ipc          JSONL over $XDG_RUNTIME_DIR/mutiny.sock + CarrierRole/ConsentMode + AuditEntry ring
+├── ipc          JSONL over Unix domain socket (or cookie-authenticated 127.0.0.1 loopback on Windows) + CarrierRole/ConsentMode + AuditEntry ring
+├── sys          OS abstractions (peer credentials, process start time, foreground PTY argv, CSPRNG, Windows SDDL ACLs and bounded ConPTY teardown)
 ├── mcp          Stdio JSON-RPC 2.0 MCP adapter (`tools/*` + `ui://mutiny/*`) over ipc, no engine access
 └── ui           Pure gtk4-rs (v4_22): MutinyWindow (SSD chrome, !haven limb pill + inbox, pairing/consent/auth bars) + TerminalView
 ```

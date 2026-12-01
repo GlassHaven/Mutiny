@@ -5,15 +5,16 @@
 <h1 align="center">Mutiny</h1>
 
 <p align="center">
-  Free, open-source Linux desktop terminal &amp; paired agent workspace:<br/>
-  Pure Rust · GTK 4.22 · Wayland &amp; X11 · split, tab &amp; window pane mobility · tmux &amp; zellij constellation · paired <a href="https://github.com/GlassHaven/Haven">Haven</a> limb · consent-gated MCP endpoint
+  Free, open-source desktop terminal &amp; paired agent workspace:<br/>
+  Pure Rust · GTK 4.22 · Linux, macOS, FreeBSD &amp; Windows · split, tab &amp; window pane mobility · tmux &amp; zellij constellation · paired <a href="https://github.com/GlassHaven/Haven">Haven</a> limb · consent-gated MCP endpoint
 </p>
 
 <p align="center">
   <a href="https://github.com/GlassHaven/Mutiny/releases/latest"><img src="https://img.shields.io/github/v/release/GlassHaven/Mutiny?style=flat-square&label=release&color=blue&sort=date" alt="Release" /></a>
-  <a href="https://github.com/GlassHaven/Mutiny/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/GlassHaven/Mutiny/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build" /></a>
+  <a href="https://github.com/GlassHaven/Mutiny/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/GlassHaven/Mutiny/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
+  <a href="https://github.com/GlassHaven/Mutiny/actions/workflows/packaging.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/GlassHaven/Mutiny/packaging.yml?branch=main&style=flat-square&label=packages" alt="Packaging" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-orange?style=flat-square" alt="License" /></a>
-  <img src="https://img.shields.io/badge/Linux-GTK%204.22%2B-fcc624?style=flat-square&logo=linux&logoColor=black" alt="Linux GTK 4.22+" />
+  <img src="https://img.shields.io/badge/GTK-4.22%2B-fcc624?style=flat-square" alt="GTK 4.22+" />
   <a href="https://github.com/GlassHaven/Mutiny/releases"><img src="https://img.shields.io/github/downloads/GlassHaven/Mutiny/total?style=flat-square&label=downloads&cacheSeconds=3600" alt="Downloads" /></a>
   <a href="https://ko-fi.com/glassontin"><img src="https://img.shields.io/badge/Ko--fi-support-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white" alt="Ko-fi" /></a>
 </p>
@@ -29,13 +30,13 @@
 ## At a glance
 
 - **[Terminal engine](docs/terminal-and-sessions.md#terminal-engine-and-rendering):** `alacritty_terminal` 0.26 rendered through GTK 4.22 `GtkSnapshot` nodes (NGL/Vulkan) with KWin server-side decorations, no libadwaita or C-ABI core, 10 000-line scrollback, chunked non-blocking search (`Ctrl+Shift+F`), IME + Pango fallback, Kitty inline images, and damage-driven per-cell layout caching.
-- **[Bundled shell integration](docs/terminal-and-sessions.md#osc-escape-sequences):** zero-dotfile injection at spawn for `bash`, `zsh`, `fish`, and `nushell`, bringing `OSC 133` prompt jumping (`Ctrl+Shift+Up` / `Down`), command-output capture, exit codes, host-checked `OSC 7` working directories, `OSC 52` clipboard, and `OSC 777` desktop notifications.
+- **[Bundled shell integration](docs/terminal-and-sessions.md#osc-escape-sequences):** zero-dotfile injection at spawn for `bash`, `zsh`, `fish`, `nushell`, and PowerShell (`pwsh` / `powershell.exe`), bringing `OSC 133` prompt jumping (`Ctrl+Shift+Up` / `Down`), command-output capture, exit codes, host-checked `OSC 7` working directories, `OSC 52` clipboard, and `OSC 777` desktop notifications.
 - **[Pane, tab, and window mobility](docs/terminal-and-sessions.md#pane-tab-and-window-mobility):** terminal state and PTYs live outside GTK widgets, so panes move between splits, tabs, and windows without restarting shells; drag tabs to reorder, drag across windows to redock, drag out onto the desktop to tear off into a new window, or `Ctrl+Scroll` to scale terminal and tab fonts together.
 - **[Multiplexer constellation](docs/terminal-and-sessions.md#multiplexer-constellation-tmux-and-zellij):** unified `Ctrl+Shift+S` session picker (`session-tree`) across local `tmux` and `zellij` constellations, SSH hosts, and paired Haven phone sessions, plus tiled grid windows (`open-session-grid`), layout/mux session restore, and a summonable scratch quick terminal (``Ctrl+Shift+` ``).
 - **[Paired Haven 6.0 workspace](docs/haven-and-mcp.md#pairing-with-haven-60-and-remote-http-agents):** bidirectional desktop-to-phone peering over SSH forwards or any of Haven's 6 userspace tunnels (WireGuard, Tailscale, NetBird, Yggdrasil, OpenVPN, or AnyConnect, with no Android `VpnService` required), featuring tap-to-pair, source-CIDR filtering, live pairing lock, and `https://` CA pinning.
 - **[Cross-device attention and handoff](docs/haven-and-mcp.md#cross-limb-haven-workflows):** unfocused desktop consent co-signing on Haven via HMAC-SHA256, inline GTK4 Auth Bar for stalled phone SSH prompts, live Haven OATH-TOTP injection (`Ctrl+Shift+Y`), focus-aware notification relay, one-chord session handoff (`Ctrl+Shift+H`), and media/URL/clipboard reach-back (`present-to-peer`).
 - **[Agent transport (MCP and CLI)](docs/haven-and-mcp.md#one-binary-three-entry-points-two-unix-sockets):** one binary serving the GUI, `mutiny ctl`, and `mutiny mcp`, exposing 47 IPC verbs, 43 MCP tools, 32 GUI actions, and `ui://mutiny/*` resources held at parity by 263 automated tests.
-- **[Consent ladder and redacted audit](docs/haven-and-mcp.md#consent-ladder-and-audit-trail):** carrier-assigned identity (`SO_PEERCRED` on Unix, SHA-256 token digests on HTTP) across Tiers 1 through 4 plus `PolicyChange`, Tier-3 rate-capped standing policies, an agent-active taskbar skull icon, and a durable byte-count-redacted audit log (`Ctrl+Shift+J`).
+- **[Consent ladder and redacted audit](docs/haven-and-mcp.md#consent-ladder-and-audit-trail):** carrier-assigned identity (`SO_PEERCRED` on Linux/OpenBSD, `LOCAL_PEERCRED`/`LOCAL_PEERPID` on macOS/FreeBSD, cookie-authenticated loopback plus `GetExtendedTcpTable` on Windows, SHA-256 token digests on HTTP) across Tiers 1 through 4 plus `PolicyChange`, Tier-3 rate-capped standing policies, an agent-active taskbar skull icon, and a durable byte-count-redacted audit log (`Ctrl+Shift+J`).
 - **[Live-reload configuration](docs/configuration.md):** optional `$XDG_CONFIG_HOME/mutiny/config.toml` checked every 250 ms and an in-app Settings dialog (`Ctrl+Shift+,`) covering every config key.
 
 See [docs/FEATURES.md](docs/FEATURES.md) for the feature index.
@@ -55,9 +56,10 @@ The pieces above matter because humans, multiplexers, agents, and a paired phone
 ## Honest limits
 
 - **No hidden multiplexer daemon:** plain-shell panes exit if Mutiny exits or crashes; session restore brings back windows, split ratios, cwds, and plain-text scrollback (without ANSI attributes) in fresh shells, while `tmux` and `zellij` panes re-attach to their surviving sessions.
-- **Multiplexer passthrough:** bundled shell integration covers `bash`, `zsh`, `fish`, and `nushell` on direct shells; panes attached to `tmux` or `zellij` do not receive injected `OSC 133` markers, and `screen`/`abduco`/`dtach` are not discovered by the picker.
+- **Multiplexer passthrough:** bundled shell integration covers `bash`, `zsh`, `fish`, `nushell`, and PowerShell (`pwsh` / `powershell.exe`) on direct shells; panes attached to `tmux` or `zellij` do not receive injected `OSC 133` markers, and `screen`/`abduco`/`dtach` are not discovered by the picker.
 - **Protocol slices:** `OSC 8` hyperlinks and `OSC 9;4` progress are parsed in the engine without click/hover UI or a progress bar yet; Kitty graphics supports static PNG/RGB/RGBA without animation frames, file/shm transfers, or unicode placeholders; HTTP MCP is stateless `POST /mcp` without SSE streaming.
 - **Session-scoped policies and Wayland focus:** Tier-3 standing policies live in memory for the current process run, and the quick-terminal shortcut (``Ctrl+Shift+` ``) fires while Mutiny has focus unless bound globally in your compositor.
+- **Platform verification scope:** Linux (`x86_64` and `aarch64`) is the primary desktop target and is tested interactively and under Xvfb. `macOS` (`aarch64` and `x86_64`) and `FreeBSD` (`x86_64`) packages pass CI builds and headless test suites without physical Quartz/X11 desktop sign-off. `Windows` (`x86_64`) ConPTY, IPC, per-user installer, portable archive, and CLI are verified in CI and on a local Windows 11 VM; interactive Win32 GUI rendering requires a logged-in desktop session (Session 1+, not headless Session 0).
 
 ## Languages
 
@@ -67,32 +69,53 @@ Available in 12 languages: English, Chinese (Simplified), Spanish, Hindi, Arabic
 
 ## Install
 
-| Channel | Details |
-| --- | --- |
-| [GitHub Releases](https://github.com/GlassHaven/Mutiny/releases/latest) | `mutiny-v*-linux-x86_64.tar.gz` + `.sha256` (built on Arch Linux against GTK 4.22+) |
-| Cargo (`git`) | `cargo install --git https://github.com/GlassHaven/Mutiny` |
+| Platform | Channel / Artifact | Notes |
+| --- | --- | --- |
+| Ubuntu 22.04 / 24.04 / 26.04 (`amd64`, `arm64`) | `mutiny_*_{amd64,arm64}.snap` ([Releases](https://github.com/GlassHaven/Mutiny/releases/latest)) | Classic Snap bundling GTK 4.22+ (`sudo snap install --classic --dangerous mutiny_*.snap`); scrubs `SNAP*` vars in child shells |
+| Any Linux distro (`x86_64`, `aarch64`) | `Mutiny-v*-linux-*.AppImage` ([Releases](https://github.com/GlassHaven/Mutiny/releases/latest)) | Self-contained GTK 4.22+ bundle for Ubuntu 24.04 LTS, Debian 12/13, and older distros; scrubs bundled loader vars in child shells |
+| Ubuntu 26.04+ / Debian sid (`amd64`, `arm64`) | `mutiny_*_{amd64,arm64}.deb` ([Releases](https://github.com/GlassHaven/Mutiny/releases/latest)) | Native `.deb` (`sudo apt install ./mutiny_*.deb`) with `.desktop` entry and hicolor icons |
+| Fedora / openSUSE (`x86_64`, `aarch64`) | `mutiny-*-1.*.rpm` ([Releases](https://github.com/GlassHaven/Mutiny/releases/latest)) | Native `.rpm` (`sudo dnf install ./mutiny-*.rpm`) |
+| Arch Linux (`x86_64`) | [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) | Builds against system GTK 4.24+ via `makepkg -si` |
+| NixOS / Nix | [`flake.nix`](flake.nix) | `nix run github:GlassHaven/Mutiny` or `nix build` |
+| Linux tarball (`x86_64`, `aarch64`) | `mutiny-v*-linux-*.tar.gz` ([Releases](https://github.com/GlassHaven/Mutiny/releases/latest)) | Portable binary + `.desktop` and hicolor icon assets |
+| macOS (`aarch64`, `x86_64`) | `Mutiny-v*-macos-*.dmg` / `.tar.gz` ([Releases](https://github.com/GlassHaven/Mutiny/releases/latest)) or [`packaging/homebrew/mutiny.rb`](packaging/homebrew/mutiny.rb) | Relocatable `Mutiny.app` bundling GTK 4.22+ and `Cmd+*` shortcuts (ad-hoc signed; right-click Open on first launch) |
+| FreeBSD (`x86_64`) | `mutiny-v*-freebsd-x86_64.tar.gz` ([Releases](https://github.com/GlassHaven/Mutiny/releases/latest)) or [`packaging/freebsd/Makefile`](packaging/freebsd/Makefile) | Dynamic binary linking `pkg`'s `gtk4` 4.22+ |
+| Windows 10/11 (`x86_64`) | `Mutiny-v*-windows-x86_64-setup.exe` or `mutiny-v*-windows-x86_64.zip` ([Releases](https://github.com/GlassHaven/Mutiny/releases/latest)) | Per-user installer (no UAC prompt), `mutinyw.exe` windowless GUI launcher + `mutiny.exe` CLI/MCP, bundled GTK 4.22+ DLLs |
+| Any supported OS (from source) | `cargo install --git https://github.com/GlassHaven/Mutiny` | Requires Rust 1.92+ and GTK 4.22+ |
 
-After installing the binary, register the desktop launcher and `hicolor` icons under `~/.local/share`:
+After installing a standalone binary (tarball, AppImage, or Cargo), register the desktop launcher and icons:
 
 ```sh
 mutiny install-desktop
 ```
 
-> Release tarballs link dynamically against Arch's GTK 4.22+ and `glibc`. On Ubuntu 26.04+, Fedora, or other distributions with GTK 4.22+, building from source via Cargo is the reliable path.
-
 ## Build from source
 
-Requires [Rust](https://rustup.rs/) 1.92+ (edition 2024), `pkg-config`, `make`, a C linker, and **GTK 4.22 or newer** (Arch ships 4.24; Ubuntu 26.04 ships 4.22; Ubuntu 24.04 ships 4.14 and is too old):
+Requires [Rust](https://rustup.rs/) 1.92+ (edition 2024), `pkg-config`, a C linker, and **GTK 4.22 or newer**:
 
 ```sh
 pkg-config --modversion gtk4   # must be 4.22 or higher
 
 # Arch Linux
-sudo pacman -S --needed base-devel gtk4 rustup
+sudo pacman -S --needed base-devel gtk4 glib-networking rustup
 rustup default stable
 
 # Ubuntu 26.04+
-sudo apt install build-essential pkg-config libgtk-4-dev
+sudo apt install build-essential pkg-config libgtk-4-dev glib-networking
+
+# Fedora
+sudo dnf install gcc make pkgconf-pkg-config gtk4-devel glib-networking
+
+# macOS (Homebrew)
+brew install pkgconf gtk4 glib-networking librsvg
+
+# FreeBSD 14+ (latest pkg branch)
+pkg install pkgconf gtk4 glib-networking
+
+# Windows (MSYS2 UCRT64 shell)
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf \
+  mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-glib-networking \
+  mingw-w64-ucrt-x86_64-rust
 
 git clone https://github.com/GlassHaven/Mutiny.git
 cd Mutiny
@@ -100,7 +123,7 @@ cargo build --release
 ./target/release/mutiny
 ```
 
-Run the test and lint suite (263 tests run headlessly without a display; CI also runs them under Xvfb):
+Run the test and lint suite (tests run headlessly without a display; CI also runs GUI tests under Xvfb and packages every target in [`.github/workflows/packaging.yml`](.github/workflows/packaging.yml)):
 
 ```sh
 cargo test

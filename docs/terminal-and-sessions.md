@@ -5,8 +5,8 @@
 Mutiny wraps `alacritty_terminal` 0.26 inside an off-widget `PaneEngine` and renders through GTK 4.22's `GtkSnapshot` render-node pipeline (NGL/Vulkan), without `GLArea` contexts, libadwaita, or a C-ABI terminal core. Server-side decorations (`xdg-decoration`) are left to KWin on KDE Plasma so Breeze titlebars behave natively.
 
 - **Scrollback and chunked search:** 10 000 lines of scrollback by default (configurable up to 1 000 000). Viewport search (`Ctrl+Shift+F`) and `mutiny ctl search` share a chunked 512-line-per-tick cursor (~233 us worst case per 4 ms tick) so scanning full history never stalls input.
-- **Bundled shell integration:** snippets for `bash`, `zsh`, `fish`, and `nushell` are embedded in the binary and injected at spawn without modifying user dotfiles. Fresh panes get `OSC 133` prompt jumping (`Ctrl+Shift+Up` / `Down`), command-output capture, exit-code tracking, and host-checked local `OSC 7` working directories.
-- **Terminal queries and modern shells:** answers `XTVERSION`, `OSC 10`/`11` foreground/background queries, and `DCS` terminfo (`query-os-name` returns `linux`; unsupported capabilities receive a clean `DCS 0 + r ST` decline), alongside `alacritty_terminal`'s own `DA1`, `DA2`, `DSR`, and Kitty keyboard replies. `fish` 4 starts without query timeouts.
+- **Bundled shell integration:** snippets for `bash`, `zsh`, `fish`, `nushell`, and PowerShell (`pwsh` / `powershell.exe`) are embedded in the binary and injected at spawn without modifying user dotfiles. Fresh panes get `OSC 133` prompt jumping (`Ctrl+Shift+Up` / `Down`), command-output capture, exit-code tracking, and host-checked local `OSC 7` working directories (normalizing RFC 8089 Windows drive URIs like `file://HOST/C:/...`).
+- **Terminal queries and modern shells:** answers `XTVERSION`, `OSC 10`/`11` foreground/background queries, and `DCS` terminfo (`query-os-name` returns `linux`, `darwin`, `freebsd`, or `windows`; unsupported capabilities receive a clean `DCS 0 + r ST` decline), alongside `alacritty_terminal`'s own `DA1`, `DA2`, `DSR`, and Kitty keyboard replies. `fish` 4 starts without query timeouts.
 - **Damage-driven per-cell rendering:** text is placed one glyph cluster per cell with a `(cluster, bold, italic)` Pango layout cache so fallback fonts never drift the cursor off the grid. Undamaged rows reuse cached render nodes; an idle frame under Xvfb rebuilds 1 row in ~4.9 us vs ~451.7 us for a full repaint.
 - **Input, selection, mouse, and zoom:** `GtkIMMulticontext` IME input (CJK, dead keys, compose) with underlined preedit at the cursor and Pango/fontconfig fallback. Linux selection model: primary selection on drag, middle-click paste, separate `Ctrl+Shift+C` / `V` clipboard, sanitized bracketed paste. Programs enabling mouse mode (`tmux`, `vim`, `less`) receive SGR 1006 / X10 wheel and click events; hold `Shift` to override back to local scrollback/selection. Hold `Ctrl` + mouse wheel over the terminal or tab strip to scale both terminal font and session tab labels (`6` to `72` pt; `Ctrl+0` resets).
 - **Exited-pane ring:** the last 8 exited panes retain their final screen and exit code so fast-failing startup commands stay inspectable over IPC and MCP.
@@ -47,7 +47,7 @@ Terminal state and PTYs live in an application-owned `Workspace` keyed by `PaneI
 
 ## Multiplexer constellation (`tmux` and `zellij`)
 
-Mutiny composes with `tmux` and `zellij` rather than running its own background multiplexer daemon.
+Mutiny composes with `tmux` and `zellij` rather than running its own background multiplexer daemon. On Windows, when `tmux` or `zellij` is not on the native `PATH` and `wsl.exe` is available, discovery and attach fall back to WSL automatically; if neither is installed, `New Session Tab` falls back to a plain PowerShell/shell tab.
 
 - **Session picker (`Ctrl+Shift+S`, `mutiny ctl session-tree`):** lists local `tmux` and `zellij` sessions (nesting sibling sessions under `[sessions] root_session = "meta"` with active, busy `OSC 133;C`, and `!attention` rollups), configured SSH hosts (falling back to literal `~/.ssh/config` `Host` aliases via non-interactive `BatchMode=yes`), and paired Haven phone sessions and bridges. Press `Return` to open in a tab or `Shift+Return` in a new window; **Session -> Open Session Grid Window** tiles discovered sessions into one multi-pane window.
 - **Shared attach, never takeover:** attaching runs `tmux new-session -A -s NAME` or `zellij attach --create NAME` without `-d`, so a session open on Haven stays connected on both screens. Set `[sessions] ignore_size = true` to pass `tmux -f ignore-size` when you do not want the desktop window resizing smaller viewers.
@@ -95,6 +95,8 @@ The compact toolbar (`+ → ↓ ↗ ⌘ ? ☰`) keeps a persistent `☰` button 
 | Settings | `Ctrl+Shift+,` |
 | Agent activity and audit log | `Ctrl+Shift+J` |
 | Keybind cheatsheet | `Ctrl+Shift+?` |
+
+On macOS, `Cmd` aliases are registered alongside the `Ctrl+Shift` defaults (`Cmd+N`, `Cmd+T`, `Cmd+W`, `Cmd+C`, `Cmd+V`, `Cmd+F`, `Cmd+,`, `Cmd+D` / `Cmd+Shift+D`, `Cmd+Shift+P`, `Cmd+Shift+S`, `Cmd+1` through `Cmd+9`, `Cmd+Scroll`, and `Cmd+0`).
 
 ---
 

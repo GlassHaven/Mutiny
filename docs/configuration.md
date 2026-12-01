@@ -2,7 +2,7 @@
 
 ## Configuration file (`config.toml`)
 
-Mutiny reads `$XDG_CONFIG_HOME/mutiny/config.toml` (falling back to `~/.config/mutiny/config.toml`). The file is optional: a fresh install runs on built-in defaults without writing a config file until you save from **Edit -> Settings** (`Ctrl+Shift+,`).
+Mutiny reads `$XDG_CONFIG_HOME/mutiny/config.toml` (falling back to `~/.config/mutiny/config.toml` on Unix, or `%USERPROFILE%\.config\mutiny\config.toml` on Windows). Paired peer records live beside it in `peers.json` (mode `0600` on Unix; owner-only SDDL DACL `D:P(A;;FA;;;<UserSID>)` on Windows). The config file is optional: a fresh install runs on built-in defaults without writing a file until you save from **Edit -> Settings** (`Ctrl+Shift+,`).
 
 Precedence is **CLI flag -> `config.toml` -> built-in default**. Launch overrides (`--font`, `--font-size`, `--cols`, `--rows`) are re-applied on every reload so editing `config.toml` does not discard launch flags.
 
@@ -80,13 +80,13 @@ inbound_shade_allowlist = []   # empty = Haven-own events only; package substrin
 
 Mutiny embeds its idle and agent-active SVG/PNG icon sets (`16` through `512` px) inside the binary and stages them into `$XDG_CACHE_HOME/mutiny/icons` at startup, so running from a source checkout displays the window icon without system installation.
 
-To install a permanent desktop launcher and `hicolor` icons under `~/.local/share`:
+To install a permanent desktop launcher and `hicolor` icons under `~/.local/share` (or `~/Applications/Mutiny.app` on macOS):
 
 ```sh
 mutiny install-desktop
 ```
 
-`install-desktop` writes `~/.local/share/applications/dev.mutiny.Terminal.desktop` pointing `Exec` at the binary you ran it from, comparing contents first so unchanged files do not churn desktop icon caches.
+`install-desktop` writes `~/.local/share/applications/dev.mutiny.Terminal.desktop` pointing `Exec` at the binary you ran it from (or at `$APPIMAGE` when invoked from an AppImage), comparing contents first so unchanged files do not churn desktop icon caches. Packagers can pass `--data-dir <dir>` and `--exec <cmd>` to stage desktop assets inside `.deb`, `.rpm`, `.snap`, or tarball roots. On Windows, the Inno Setup installer registers Start Menu and optional Desktop shortcuts pointing at the windowless `mutinyw.exe` launcher while placing `mutiny.exe` on the user's `PATH` for `mutiny ctl` and `mutiny mcp`.
 
 While a non-Operator agent carrier has acted within the last 15 seconds, the window and taskbar icon switch from the idle navy skull (`dev.mutiny.Terminal`) to a blue plate with red-glowing terminal-cell eyes (`dev.mutiny.Terminal.Agent`), driven by the exact signal as the in-window agent activity pill so taskbar and window chrome always agree.
 
