@@ -1300,7 +1300,7 @@ fn revoking_inbound_peer_cancels_pending_consent_before_delayed_approval() {
 fn gtk_haven_auth_bar_and_send_to_haven_consent_dismissal_work_under_xvfb() {
     let has_display = std::env::var("DISPLAY").is_ok_and(|d| !d.is_empty())
         || std::env::var("WAYLAND_DISPLAY").is_ok_and(|d| !d.is_empty());
-    if !has_display || gtk4::init().is_err() {
+    if !has_display || !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping GTK Haven Auth Bar & Consent Bar test: no display");
         return;
     }

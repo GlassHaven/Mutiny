@@ -61,7 +61,7 @@ fn rendered_menu_items(pop: &gtk4::PopoverMenu) -> Vec<String> {
 
 #[test]
 fn tab_targeted_actions_fire_and_a_rename_dialog_opens() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

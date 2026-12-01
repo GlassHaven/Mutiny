@@ -10,6 +10,20 @@ use std::io::{self, Read};
 #[cfg(windows)]
 use std::path::Path;
 
+/// Initializes GTK for unit/integration tests when supported on the calling
+/// thread. On macOS, AppKit/GTK4 aborts if `gtk4::init()` is called from a
+/// `libtest` worker thread (`pthread_main_np() == 0`), so this returns `false`
+/// there rather than panicking.
+pub fn init_gtk_for_test() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        if unsafe { libc::pthread_main_np() } == 0 {
+            return false;
+        }
+    }
+    gtk4::init().is_ok()
+}
+
 /// Kernel-verified peer credential on a local IPC connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PeerCred {

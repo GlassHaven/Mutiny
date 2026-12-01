@@ -47,7 +47,7 @@ fn settle() {
 
 #[test]
 fn split_renders_at_stored_ratio_and_drag_writes_back() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

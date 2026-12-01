@@ -15,8 +15,11 @@
 use std::rc::Rc;
 use std::time::Instant;
 
+#[cfg(not(windows))]
 use gtk4::gio;
+#[cfg(not(windows))]
 use gtk4::glib;
+#[cfg(not(windows))]
 use gtk4::prelude::*;
 
 use crate::config::PeerRelayMode;
@@ -252,6 +255,7 @@ mod tests {
         );
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn dbus_send_without_a_bus_is_an_error_not_a_panic() {
         // In a bare container there is no session bus. The call must return

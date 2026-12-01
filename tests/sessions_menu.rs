@@ -33,7 +33,7 @@ fn labels(menu: &gtk4::gio::Menu) -> Vec<String> {
 
 #[test]
 fn sessions_submenu_fills_without_opening_the_picker() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

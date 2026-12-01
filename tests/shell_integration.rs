@@ -22,10 +22,15 @@ fn pump(engine: &mut PaneEngine, ms: u64) {
 
 #[test]
 fn fresh_plain_bash_emits_osc133_and_osc7_without_manual_setup() {
-    let bash = ["/bin/bash", "/usr/bin/bash"]
-        .iter()
-        .find(|p| Path::new(p).is_file())
-        .expect("bash must be present to run this test");
+    let bash = [
+        "/bin/bash",
+        "/usr/bin/bash",
+        "/usr/local/bin/bash",
+        "/opt/homebrew/bin/bash",
+    ]
+    .iter()
+    .find(|p| Path::new(p).is_file())
+    .expect("bash must be present to run this test");
 
     let root = env::temp_dir().join(format!("mutiny-fresh-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);

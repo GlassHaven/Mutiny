@@ -4103,6 +4103,14 @@ mod tests {
         }
 
         fn make_ca(dir: &TestTempDir, name: &str) {
+            let cnf = dir.file(&format!("{name}.cnf"));
+            std::fs::write(
+                &cnf,
+                format!(
+                    "[req]\ndistinguished_name = dn\nx509_extensions = v3_ca\nprompt = no\n\n[dn]\nCN = {name}\n\n[v3_ca]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign,cRLSign\n"
+                ),
+            )
+            .unwrap();
             openssl(&[
                 "req",
                 "-x509",
@@ -4112,12 +4120,10 @@ mod tests {
                 "-nodes",
                 "-days",
                 "1",
-                "-subj",
-                &format!("/CN={name}"),
-                "-addext",
-                "basicConstraints=critical,CA:TRUE",
-                "-addext",
-                "keyUsage=critical,keyCertSign,cRLSign",
+                "-config",
+                &cnf,
+                "-extensions",
+                "v3_ca",
                 "-keyout",
                 &dir.file(&format!("{name}.key")),
                 "-out",

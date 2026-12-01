@@ -900,7 +900,7 @@ fn present_to_peer_routes_media_web_and_redacted_clipboard_to_haven() {
 
 #[test]
 fn session_tree_groups_local_constellation_ssh_hosts_and_haven_limb_under_xvfb() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

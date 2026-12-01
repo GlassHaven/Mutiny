@@ -7,7 +7,7 @@ use gtk4::prelude::*;
 
 #[test]
 fn gtk_resolves_the_app_icon_from_the_embedded_assets() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

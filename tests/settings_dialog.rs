@@ -39,7 +39,7 @@ fn count_inputs(w: &gtk4::Widget) -> usize {
 #[test]
 fn settings_dialog_covers_every_key_and_saves_a_loadable_file() {
     mutiny::i18n::set_language_pref("en");
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

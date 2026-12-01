@@ -886,7 +886,7 @@ mod tests {
 
     #[test]
     fn every_action_id_is_registered_uniquely() {
-        let gtk_ready = gtk4::init().is_ok();
+        let gtk_ready = crate::sys::init_gtk_for_test();
         assert_eq!(ActionId::ALL.len(), ACTIONS.len());
         let mut slugs = HashSet::new();
         let mut chords = HashSet::new();

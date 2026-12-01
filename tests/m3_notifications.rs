@@ -1255,7 +1255,7 @@ fn default_haven_only_mode_never_polls_list_notifications_and_badges_peer_events
 
 #[test]
 fn opt_in_shade_allowlist_polls_cursor_filters_syncs_dismissals_backs_off_and_badges_gtk_pill() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping GTK4 shade badge test: no display (CI runs under Xvfb)");
         return;
     }

@@ -1134,7 +1134,7 @@ fn policy_change_verbs_never_bypass_consent_and_paired_peers_never_gain_operator
 fn gtk_window_renders_pairing_bar_and_headerbar_limb_status_pill() {
     let has_display = std::env::var("DISPLAY").is_ok_and(|d| !d.is_empty())
         || std::env::var("WAYLAND_DISPLAY").is_ok_and(|d| !d.is_empty());
-    if !has_display || gtk4::init().is_err() {
+    if !has_display || !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping GTK pairing bar & limb pill widget test: no display");
         return;
     }

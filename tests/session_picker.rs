@@ -35,7 +35,7 @@ fn settle_discovery(ctrl: &Rc<AppController>) {
 
 #[test]
 fn picker_survives_a_topology_rebuild_and_dies_with_its_window() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

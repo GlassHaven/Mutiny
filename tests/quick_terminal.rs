@@ -201,7 +201,7 @@ fn an_explicit_close_ends_the_quick_window_and_the_next_toggle_makes_a_new_one()
 /// instead of destroying the pane. Needs a display; CI runs this under Xvfb.
 #[test]
 fn the_quick_window_really_hides_and_a_wm_close_only_dismisses_it() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

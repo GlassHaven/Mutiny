@@ -24,7 +24,7 @@ fn render(view: &TerminalView) {
 
 #[test]
 fn glyphs_and_cursor_land_exactly_on_the_cell_grid() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

@@ -19,7 +19,7 @@ fn render(view: &TerminalView) -> usize {
 
 #[test]
 fn no_change_frame_skips_rebuild_and_changed_frame_rebuilds_only_damaged_rows() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

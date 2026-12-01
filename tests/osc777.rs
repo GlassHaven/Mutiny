@@ -143,7 +143,7 @@ fn controller_forwards_to_the_desktop_notifier_and_badges_the_pane() {
 /// because libtest spawns a thread per test and GTK needs a single thread.
 #[test]
 fn notification_sets_the_tab_badge() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping badge assertion: no display (CI runs under Xvfb)");
         return;
     }

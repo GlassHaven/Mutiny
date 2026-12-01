@@ -29,7 +29,7 @@ fn drain_main_context() {
 
 #[test]
 fn ime_commit_path_and_font_fallback() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping: no display (CI runs under Xvfb)");
         return;
     }

@@ -181,7 +181,7 @@ fn present_media_verb_places_an_image_inline() {
 /// thread per test.
 #[test]
 fn presented_images_render_as_texture_nodes() {
-    if gtk4::init().is_err() {
+    if !mutiny::sys::init_gtk_for_test() {
         eprintln!("skipping render assertion: no display (CI runs under Xvfb)");
         return;
     }
