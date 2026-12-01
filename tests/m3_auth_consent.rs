@@ -158,6 +158,7 @@ impl MockHavenM32 {
             while !shut_cl.load(Ordering::Relaxed) {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
+                        let _ = stream.set_nonblocking(false);
                         let st_conn = Arc::clone(&st_cl);
                         let hits_conn = Arc::clone(&hits_cl);
                         let totp_conn = Arc::clone(&totp_cl);

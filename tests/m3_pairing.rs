@@ -321,6 +321,7 @@ impl MockHavenServer {
                             drop(stream);
                             continue;
                         }
+                        let _ = stream.set_nonblocking(false);
                         let _ = handle_mock_haven(&mut stream, issued_token, initialize_delay);
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
