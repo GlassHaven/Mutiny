@@ -459,8 +459,22 @@ impl Drop for PaneEngine {
                 return;
             };
             let pid = pty.child().id() as i32;
+            let master_fd = pty.file().as_raw_fd();
             unsafe {
-                libc::kill(pid, libc::SIGHUP);
+                // On macOS/XNU, an exiting PTY session leader sleeps in kernel
+                // `ttywait` until the master fd drains or closes; keeping the
+                // master open while calling blocking `waitpid` deadlocks. Flush
+                // queued PTY bytes and replace `master_fd` with `/dev/null`
+                // before waiting so the PTY master closes immediately while
+                // leaving a valid fd for `Pty`'s `File` destructor.
+                let _ = libc::tcflush(master_fd, libc::TCIOFLUSH);
+                let devnull = libc::open(c"/dev/null".as_ptr(), libc::O_RDWR | libc::O_CLOEXEC);
+                if devnull >= 0 {
+                    let _ = libc::dup2(devnull, master_fd);
+                    let _ = libc::close(devnull);
+                }
+                let _ = libc::kill(-pid, libc::SIGHUP);
+                let _ = libc::kill(pid, libc::SIGHUP);
             }
             for _ in 0..20 {
                 let mut status = 0i32;
@@ -471,8 +485,16 @@ impl Drop for PaneEngine {
                 std::thread::sleep(Duration::from_millis(5));
             }
             unsafe {
-                libc::kill(pid, libc::SIGKILL);
-                libc::waitpid(pid, std::ptr::null_mut(), 0);
+                let _ = libc::kill(-pid, libc::SIGKILL);
+                let _ = libc::kill(pid, libc::SIGKILL);
+            }
+            for _ in 0..40 {
+                let mut status = 0i32;
+                let reaped = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+                if reaped == pid || reaped < 0 {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
             }
         }
         #[cfg(windows)]

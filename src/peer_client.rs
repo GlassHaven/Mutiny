@@ -3796,28 +3796,31 @@ mod tests {
     fn classify_present_target_routes_media_web_and_clipboard_and_rejects_ambiguous() {
         use std::path::Path;
 
+        let chart = std::env::temp_dir().join("chart.png");
+        let chart_str = chart.to_string_lossy().into_owned();
         assert_eq!(
             classify_present_target(
                 None,
-                Some(Path::new("/tmp/chart.png")),
+                Some(chart.as_path()),
                 None,
                 Some("ws-1"),
                 Some("Latency"),
             )
             .unwrap(),
             PresentPlan::MediaPath {
-                path: String::from("/tmp/chart.png"),
+                path: chart_str,
                 mime_type: String::from("image/png"),
                 explicit_profile_id: Some(String::from("ws-1")),
                 caption: Some(String::from("Latency")),
             }
         );
 
+        let report = std::env::temp_dir().join("report.pdf");
+        let report_str = report.to_string_lossy().into_owned();
         assert_eq!(
-            classify_present_target(None, Some(Path::new("/tmp/report.pdf")), None, None, None,)
-                .unwrap(),
+            classify_present_target(None, Some(report.as_path()), None, None, None).unwrap(),
             PresentPlan::WebPath {
-                path: String::from("/tmp/report.pdf"),
+                path: report_str,
                 explicit_profile_id: None,
                 caption: None,
             }

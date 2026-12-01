@@ -275,7 +275,14 @@ jobs:
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
           cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked -- --test-threads=1
+          cargo test --locked --no-run
+          cargo test --locked --lib -- --test-threads=1
+          cargo test --locked --bins -- --test-threads=1
+          for tf in tests/*.rs; do
+            tname="$(basename "$tf" .rs)"
+            echo "=== macOS integration test: $tname ==="
+            cargo test --locked --test "$tname" -- --test-threads=1
+          done
 
       - name: Build release and package Mutiny.app + .dmg
         run: |

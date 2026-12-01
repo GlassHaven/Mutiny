@@ -1104,6 +1104,16 @@ pub fn bind_socket(path: &Path) -> io::Result<IpcListener> {
 }
 
 pub fn read_envelope(stream: &mut IpcStream) -> io::Result<IpcEnvelope> {
+    #[cfg(windows)]
+    if stream.expected_cookie.is_some() {
+        let cred = peer_credentials(stream)?;
+        if !carrier_permits_peer(&cred, server_uid()) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "IPC cookie authentication failed",
+            ));
+        }
+    }
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     let mut reader = BufReader::new(stream);
     let mut line = String::new();

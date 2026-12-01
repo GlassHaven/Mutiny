@@ -893,6 +893,7 @@ mod tests {
 
     #[test]
     fn shell_quote_posix_round_trips_through_a_real_shell() {
+        let sh_prog = if cfg!(windows) { "sh" } else { "/bin/sh" };
         for raw in [
             "a'b",
             "a;echo INJECTED",
@@ -905,7 +906,7 @@ mod tests {
             "\\back",
         ] {
             let quoted = shell_quote_posix(raw);
-            let out = std::process::Command::new("/bin/sh")
+            let out = std::process::Command::new(sh_prog)
                 .arg("-c")
                 .arg(format!("printf %s {quoted}"))
                 .output()
@@ -1054,7 +1055,8 @@ mod tests {
         let cmd = argv.last().unwrap().clone();
         // Run the exact string through a real shell with a stub tmux that
         // prints its argv, and assert the name arrived as ONE argument.
-        let out = std::process::Command::new("/bin/sh")
+        let sh_prog = if cfg!(windows) { "sh" } else { "/bin/sh" };
+        let out = std::process::Command::new(sh_prog)
             .arg("-c")
             .arg(format!("tmux() {{ printf '%s\\n' \"$@\"; }}; {cmd}"))
             .output()
