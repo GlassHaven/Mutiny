@@ -1,0 +1,78 @@
+name: mutiny
+title: Mutiny
+base: core26
+adopt-info: mutiny
+summary: Pure Rust and GTK4 desktop terminal with pane mobility and consent-gated MCP
+description: |
+  Mutiny is a Linux desktop terminal built in pure Rust and gtk4-rs (GTK 4.22+)
+  for Wayland and X11. Panes move between splits, tabs, and windows without
+  restarting shells, and humans and agents share one consent-gated verb surface
+  locally (`mutiny ctl`, `mutiny mcp`) or paired with Haven over encrypted
+  tunnels.
+license: AGPL-3.0-or-later
+grade: stable
+confinement: classic
+icon: assets/icon/hicolor/256x256/apps/dev.mutiny.Terminal.png
+source-code: https://github.com/GlassHaven/Mutiny
+issues: https://github.com/GlassHaven/Mutiny/issues
+
+architectures:
+  - build-on: [amd64]
+    build-for: [amd64]
+  - build-on: [arm64]
+    build-for: [arm64]
+
+apps:
+  mutiny:
+    command: bin/mutiny-snap-wrapper
+    desktop: usr/share/applications/dev.mutiny.Terminal.desktop
+
+parts:
+  mutiny:
+    plugin: rust
+    source: .
+    build-packages:
+      - build-essential
+      - pkg-config
+      - libgtk-4-dev
+    stage-packages:
+      - libgtk-4-1
+      - glib-networking
+      - libpango-1.0-0
+      - libcairo2
+      - librsvg2-common
+    override-build: |
+      craftctl default
+      ver="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+      craftctl set version="$ver"
+      mkdir -p "$CRAFT_PART_INSTALL/usr/share" "$CRAFT_PART_INSTALL/bin"
+      "$CRAFT_PART_INSTALL/bin/mutiny" install-desktop \
+        --data-dir "$CRAFT_PART_INSTALL/usr/share" \
+        --exec mutiny
+      sed -i 's|^Icon=.*|Icon=${SNAP}/usr/share/icons/hicolor/256x256/apps/dev.mutiny.Terminal.png|' \
+        "$CRAFT_PART_INSTALL/usr/share/applications/dev.mutiny.Terminal.desktop"
+      cat > "$CRAFT_PART_INSTALL/bin/mutiny-snap-wrapper" <<'EOF'
+      #!/bin/sh
+      set -eu
+      for var in LD_LIBRARY_PATH GDK_PIXBUF_MODULE_FILE GDK_PIXBUF_MODULEDIR GIO_EXTRA_MODULES GSETTINGS_SCHEMA_DIR XDG_DATA_DIRS; do
+        eval "is_set=\${$var+x}"
+        if [ "$is_set" = "x" ]; then
+          eval "val=\$$var"
+          export "MUTINY_HOST_SET_${var}=1"
+          export "MUTINY_HOST_VAL_${var}=${val}"
+        else
+          export "MUTINY_HOST_UNSET_${var}=1"
+        fi
+      done
+      for var in SNAP SNAP_NAME SNAP_INSTANCE_NAME SNAP_INSTANCE_KEY SNAP_REVISION SNAP_VERSION SNAP_ARCH SNAP_DATA SNAP_COMMON SNAP_USER_DATA SNAP_USER_COMMON SNAP_LIBRARY_PATH SNAP_COOKIE SNAP_CONTEXT SNAP_REAL_HOME; do
+        export "MUTINY_HOST_UNSET_${var}=1"
+      done
+      ARCH_TRIPLET="$(uname -m)-linux-gnu"
+      export GIO_EXTRA_MODULES="${SNAP}/usr/lib/${ARCH_TRIPLET}/gio/modules"
+      export GSETTINGS_SCHEMA_DIR="${SNAP}/usr/share/glib-2.0/schemas"
+      export XDG_DATA_DIRS="${SNAP}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+      exec "${SNAP}/lib/${ARCH_TRIPLET}/ld-linux"*.so* \
+        --library-path "${SNAP}/usr/lib/${ARCH_TRIPLET}:${SNAP}/lib/${ARCH_TRIPLET}:/usr/lib/${ARCH_TRIPLET}:/usr/lib" \
+        "${SNAP}/bin/mutiny" "$@"
+      EOF
+      chmod 0755 "$CRAFT_PART_INSTALL/bin/mutiny-snap-wrapper"

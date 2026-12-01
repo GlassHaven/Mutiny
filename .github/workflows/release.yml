@@ -66,6 +66,7 @@ jobs:
 
           ### Included packages
           - **Linux (`x86_64` and `aarch64`):**
+            - `mutiny_*_amd64.snap` / `arm64.snap` (classic Snap for Ubuntu 22.04+, `sudo snap install --classic --dangerous mutiny_*.snap`)
             - `Mutiny-v*-linux-*.AppImage` (self-contained GTK 4.22+ bundle for Ubuntu 24.04 LTS, Debian 12/13, and other older distros)
             - `mutiny_*_amd64.deb` / `arm64.deb` (Ubuntu 26.04+, Debian testing/sid)
             - `mutiny-*-1.*.rpm` (Fedora, openSUSE Tumbleweed)

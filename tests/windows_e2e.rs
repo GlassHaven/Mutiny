@@ -194,7 +194,7 @@ fn conpty_powershell_osc133_and_ipc_operator_agent_isolation() {
             start_time: start_a,
             token_peer: None,
         },
-        String::from("same-label"),
+        "same-label",
     );
 
     let call_req = serde_json::to_string(&IpcEnvelope {

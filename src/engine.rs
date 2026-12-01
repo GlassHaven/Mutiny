@@ -370,6 +370,21 @@ const BUNDLED_RUNTIME_VARS: &[&str] = &[
     "APPDIR",
     "OWD",
     "ARGV0",
+    "SNAP",
+    "SNAP_NAME",
+    "SNAP_INSTANCE_NAME",
+    "SNAP_INSTANCE_KEY",
+    "SNAP_REVISION",
+    "SNAP_VERSION",
+    "SNAP_ARCH",
+    "SNAP_DATA",
+    "SNAP_COMMON",
+    "SNAP_USER_DATA",
+    "SNAP_USER_COMMON",
+    "SNAP_LIBRARY_PATH",
+    "SNAP_COOKIE",
+    "SNAP_CONTEXT",
+    "SNAP_REAL_HOME",
 ];
 
 struct BundledEnvScrubber {

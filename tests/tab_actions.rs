@@ -156,6 +156,7 @@ esac
     settle(&ctrl, 12);
     let rendered = rendered_menu_items(&menu);
     for expected in [
+        "Hand Off Session to Haven",
         "Rename Session…",
         "Copy Session Name",
         "Close Tab (session keeps running)",
@@ -284,6 +285,95 @@ esac
     );
     confirm.close();
     settle(&ctrl, 8);
+
+    // Hand off session to Haven on an attached tab when no Haven limb is paired
+    // yet must never silently do nothing: it opens Pair Haven Limb and surfaces
+    // an actionable notice banner on the window.
+    let before = gtk4::Window::toplevels().n_items();
+    gtk4::prelude::WidgetExt::activate_action(
+        &gtk_win,
+        "win.handoff-session-tab",
+        Some(&gtk4::glib::Variant::from(t_attached.0)),
+    )
+    .expect("the handoff action must exist and activate");
+    settle(&ctrl, 12);
+    assert!(
+        gtk4::Window::toplevels().n_items() > before,
+        "handoff-session-tab with no paired Haven peer must open Pair Haven Limb"
+    );
+    let mut closed_pair = false;
+    for i in 0..gtk4::Window::toplevels().n_items() {
+        if let Some(win) = gtk4::Window::toplevels()
+            .item(i)
+            .and_downcast::<gtk4::Window>()
+            && win.title().as_deref() == Some("Pair Haven Device")
+        {
+            win.close();
+            closed_pair = true;
+        }
+    }
+    assert!(closed_pair, "Pair Haven Device dialog must have opened");
+    let notice = ctrl
+        .workspace
+        .borrow()
+        .window(w)
+        .and_then(|wm| wm.active_pane())
+        .and_then(|pid| {
+            ctrl.workspace
+                .borrow()
+                .pane(pid)
+                .and_then(|e| e.agent_notice().map(str::to_owned))
+        });
+    assert!(
+        notice
+            .as_deref()
+            .is_some_and(|n| n.contains("No Haven limb is paired")),
+        "window active pane must surface an unpaired Haven notice, got {notice:?}"
+    );
+    let active_pid = ctrl
+        .workspace
+        .borrow()
+        .window(w)
+        .and_then(|wm| wm.active_pane());
+    if let Some(pid) = active_pid {
+        ctrl.clear_pane_notice(pid);
+    }
+    settle(&ctrl, 8);
+
+    // Hand off on an inactive plain shell tab must still surface a notice on
+    // the window's active pane explaining that bare shells cannot hand off live.
+    gtk4::prelude::WidgetExt::activate_action(
+        &gtk_win,
+        "win.handoff-session-tab",
+        Some(&gtk4::glib::Variant::from(t_plain.0)),
+    )
+    .expect("handoff action activates on plain tab");
+    settle(&ctrl, 8);
+    let plain_notice = ctrl
+        .workspace
+        .borrow()
+        .window(w)
+        .and_then(|wm| wm.active_pane())
+        .and_then(|pid| {
+            ctrl.workspace
+                .borrow()
+                .pane(pid)
+                .and_then(|e| e.agent_notice().map(str::to_owned))
+        });
+    assert!(
+        plain_notice
+            .as_deref()
+            .is_some_and(|n| n.contains("Bare non-mux shell")),
+        "right-clicking an inactive plain tab must surface notice on active pane, got {plain_notice:?}"
+    );
+    let active_pid = ctrl
+        .workspace
+        .borrow()
+        .window(w)
+        .and_then(|wm| wm.active_pane());
+    if let Some(pid) = active_pid {
+        ctrl.clear_pane_notice(pid);
+    }
 
     // Close Tab really closes it.
     gtk4::prelude::WidgetExt::activate_action(

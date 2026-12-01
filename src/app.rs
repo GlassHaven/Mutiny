@@ -317,6 +317,7 @@ pub struct AppController {
     pending_pair_replies: RefCell<HashMap<u64, UnixStream>>,
     pending_handoff_replies: RefCell<HashMap<u64, UnixStream>>,
     pending_present_replies: RefCell<HashMap<u64, UnixStream>>,
+    pending_ui_handoff_pane: Cell<Option<(Option<WindowId>, PaneId)>>,
     limb_inventories: RefCell<HashMap<String, HavenLimbInventory>>,
     pending_tree_reply: RefCell<Option<UnixStream>>,
     tree_awaiting_limbs: Cell<bool>,
@@ -500,6 +501,7 @@ impl AppController {
             pending_pair_replies: RefCell::new(HashMap::new()),
             pending_handoff_replies: RefCell::new(HashMap::new()),
             pending_present_replies: RefCell::new(HashMap::new()),
+            pending_ui_handoff_pane: Cell::new(None),
             limb_inventories: RefCell::new(HashMap::new()),
             pending_tree_reply: RefCell::new(None),
             tree_awaiting_limbs: Cell::new(false),
@@ -2592,6 +2594,64 @@ impl AppController {
         Err(String::from("no paired outbound Haven peer"))
     }
 
+    /// GUI entry point for handing off a pane/tab to Haven. Never fails
+    /// silently: bare shells surface an explanation on the active window
+    /// banner, an unpaired state opens `Pair Haven Limb` (and automatically
+    /// resumes the hand-off once pairing succeeds), and in-flight / error
+    /// outcomes update the window notice banner.
+    pub fn ui_handoff_pane(&self, win_id: Option<WindowId>, pane: Option<PaneId>) {
+        let Some(pid) = pane.or_else(|| self.workspace.borrow().active_pane_id()) else {
+            return;
+        };
+        let mux_ref = match self.detect_pane_mux_backing(pid) {
+            Ok(Some(mref)) => mref,
+            Ok(None) => {
+                self.surface_window_notice(
+                    win_id,
+                    String::from(
+                        "Bare non-mux shell cannot be handed off live; attach a tmux or zellij session (Ctrl+Shift+S) first.",
+                    ),
+                );
+                return;
+            }
+            Err(err) => {
+                eprintln!("warning: handoff-to-peer: {err}");
+                self.surface_window_notice(win_id, format!("Hand-off to Haven failed: {err}"));
+                return;
+            }
+        };
+
+        let no_outbound = self.peer_store.borrow().outbound_peers.is_empty();
+        if no_outbound {
+            self.pending_ui_handoff_pane.set(Some((win_id, pid)));
+            self.surface_window_notice(
+                win_id,
+                String::from(
+                    "No Haven limb is paired yet. Pair your Haven device to hand off this session.",
+                ),
+            );
+            let target_win = win_id.or_else(|| self.workspace.borrow().active_window_id());
+            let ui_win = target_win.and_then(|wid| self.ui_windows.borrow().get(&wid).cloned());
+            if let Some(ui_win) = ui_win {
+                ui_win.show_pair_haven_dialog();
+            }
+            return;
+        }
+
+        match self.begin_handoff_to_peer(Some(pid), None, None, None) {
+            Ok(()) => {
+                self.surface_window_notice(
+                    win_id,
+                    format!("Handing off '{}' to Haven...", mux_ref.name),
+                );
+            }
+            Err(err) => {
+                eprintln!("warning: handoff-to-peer: {err}");
+                self.surface_window_notice(win_id, format!("Hand-off to Haven failed: {err}"));
+            }
+        }
+    }
+
     pub fn begin_handoff_to_peer(
         &self,
         pane: Option<PaneId>,
@@ -4528,15 +4588,23 @@ impl AppController {
                 }
             }
             ActionId::HandoffToPeer => {
-                if let Err(err) = self.begin_handoff_to_peer(active_pane, None, None, None) {
-                    eprintln!("warning: handoff-to-peer: {err}");
-                }
+                self.ui_handoff_pane(active_win, active_pane);
             }
             ActionId::PresentToPeer => {
-                if let Some(win_id) = active_win
-                    && let Some(ui_win) = self.ui_windows.borrow().get(&win_id).cloned()
-                {
-                    ui_win.show_present_to_peer_dialog();
+                let ui_win = active_win.and_then(|wid| self.ui_windows.borrow().get(&wid).cloned());
+                let no_outbound = self.peer_store.borrow().outbound_peers.is_empty();
+                if let (Some(win_id), Some(ui_win)) = (active_win, ui_win) {
+                    if no_outbound {
+                        self.surface_window_notice(
+                            Some(win_id),
+                            String::from(
+                                "No Haven limb is paired yet. Pair your Haven device first.",
+                            ),
+                        );
+                        ui_win.show_pair_haven_dialog();
+                    } else {
+                        ui_win.show_present_to_peer_dialog();
+                    }
                 }
             }
             ActionId::AgentAudit => {
@@ -6312,9 +6380,19 @@ impl AppController {
                                             *outbound_peer = Some(summary);
                                         }
                                         let _ = write_response(&mut stream, &resp);
+                                    } else if let Some((h_win, h_pid)) =
+                                        self.pending_ui_handoff_pane.take()
+                                    {
+                                        self.ui_handoff_pane(h_win, Some(h_pid));
+                                    } else {
+                                        self.surface_window_notice(
+                                            None,
+                                            format!("Paired Haven limb '{}'.", summary.label),
+                                        );
                                     }
                                 }
                                 Err(err) => {
+                                    self.pending_ui_handoff_pane.set(None);
                                     // A failed durable write must not leave a newly
                                     // trusted peer active in memory or in the worker.
                                     self.peer_store.borrow_mut().outbound_peers =
@@ -6327,15 +6405,24 @@ impl AppController {
                                         let _ = write_response(&mut stream, &IpcResponse::err(msg));
                                     } else {
                                         eprintln!("warning: {msg}");
+                                        self.surface_window_notice(
+                                            None,
+                                            format!("Haven pairing failed: {msg}"),
+                                        );
                                     }
                                 }
                             }
                         }
                         Err(err) => {
+                            self.pending_ui_handoff_pane.set(None);
                             if let Some(mut stream) = reply_stream {
                                 let _ = write_response(&mut stream, &IpcResponse::err(err));
                             } else {
                                 eprintln!("warning: outbound Haven pairing failed: {err}");
+                                self.surface_window_notice(
+                                    None,
+                                    format!("Haven pairing failed: {err}"),
+                                );
                             }
                         }
                     }
@@ -6833,6 +6920,14 @@ impl AppController {
                                     *handoff = Some(summary);
                                 }
                                 let _ = write_response(&mut stream, &resp);
+                            } else {
+                                self.surface_window_notice(
+                                    None,
+                                    format!(
+                                        "Handed off '{}' to '{}' ({}).",
+                                        summary.session_name, summary.peer_label, summary.action
+                                    ),
+                                );
                             }
                         }
                         Err(err) => {
@@ -6840,6 +6935,10 @@ impl AppController {
                                 let _ = write_response(&mut stream, &IpcResponse::err(err));
                             } else {
                                 eprintln!("warning: handoff-to-peer failed: {err}");
+                                self.surface_window_notice(
+                                    None,
+                                    format!("Hand-off to Haven failed: {err}"),
+                                );
                             }
                         }
                     }
@@ -6855,6 +6954,11 @@ impl AppController {
                                     *presented = Some(summary);
                                 }
                                 let _ = write_response(&mut stream, &resp);
+                            } else {
+                                self.surface_window_notice(
+                                    None,
+                                    format!("Sent to '{}' ({}).", summary.peer_label, summary.tool),
+                                );
                             }
                         }
                         Err(err) => {
@@ -6862,6 +6966,10 @@ impl AppController {
                                 let _ = write_response(&mut stream, &IpcResponse::err(err));
                             } else {
                                 eprintln!("warning: present-to-peer failed: {err}");
+                                self.surface_window_notice(
+                                    None,
+                                    format!("Present to Haven failed: {err}"),
+                                );
                             }
                         }
                     }

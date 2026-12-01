@@ -1000,12 +1000,7 @@ impl MutinyWindow {
                             .window(win_id)
                             .and_then(|w| w.tabs.iter().find(|t| t.id == tab))
                             .map(|t| t.active_pane);
-                        if let Some(pane) = pane
-                            && let Err(err) =
-                                ctrl.begin_handoff_to_peer(Some(pane), None, None, None)
-                        {
-                            eprintln!("warning: handoff-to-peer: {err}");
-                        }
+                        ctrl.ui_handoff_pane(Some(win_id), pane);
                     }
                     "rename-session-tab" => this.show_rename_dialog(tab),
                     "end-session-tab" => this.show_end_session_dialog(tab),
@@ -3646,6 +3641,7 @@ impl MutinyWindow {
         let Some(ctrl) = self.inner.controller.upgrade() else {
             return;
         };
+        let win_id = self.inner.window_id;
         let dialog = gtk4::Window::builder()
             .transient_for(&self.inner.gtk_window)
             .modal(true)
@@ -3753,6 +3749,10 @@ impl MutinyWindow {
                     }
                     if let Err(err) = c.begin_pair_haven(label, url, tok, enroll_signer, None) {
                         eprintln!("warning: could not start Haven pairing: {err}");
+                        c.surface_window_notice(
+                            Some(win_id),
+                            format!("Could not start Haven pairing: {err}"),
+                        );
                     }
                 }
             });
@@ -3766,6 +3766,7 @@ impl MutinyWindow {
         let Some(ctrl) = self.inner.controller.upgrade() else {
             return;
         };
+        let win_id = self.inner.window_id;
         let initial_selection = {
             let ws = ctrl.workspace.borrow();
             ws.window(self.inner.window_id)
@@ -3870,6 +3871,10 @@ impl MutinyWindow {
                 };
                 if let Err(err) = res {
                     eprintln!("warning: present-to-peer: {err}");
+                    c.surface_window_notice(
+                        Some(win_id),
+                        format!("Present to Haven failed: {err}"),
+                    );
                 }
             });
         }

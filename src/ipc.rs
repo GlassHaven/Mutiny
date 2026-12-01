@@ -1042,11 +1042,13 @@ impl IpcListener {
         #[cfg(unix)]
         {
             let (stream, _) = self.inner.accept()?;
+            stream.set_nonblocking(false)?;
             Ok((IpcStream { inner: stream }, ()))
         }
         #[cfg(windows)]
         {
             let (tcp, _) = self.inner.accept()?;
+            tcp.set_nonblocking(false)?;
             let _ = tcp.set_nodelay(true);
             Ok((
                 IpcStream {

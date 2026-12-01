@@ -27,6 +27,11 @@ fn child_pty_restores_host_env_while_parent_keeps_bundled_env() {
         );
         std::env::set_var("MUTINY_HOST_SET_XDG_DATA_DIRS", "1");
         std::env::set_var("MUTINY_HOST_VAL_XDG_DATA_DIRS", "/host/share:/usr/share");
+
+        std::env::set_var("SNAP", "/snap/mutiny/current");
+        std::env::set_var("MUTINY_HOST_UNSET_SNAP", "1");
+        std::env::set_var("SNAP_NAME", "mutiny");
+        std::env::set_var("MUTINY_HOST_UNSET_SNAP_NAME", "1");
     }
 
     let mut engine = PaneEngine::spawn_pty(
@@ -42,10 +47,12 @@ fn child_pty_restores_host_env_while_parent_keeps_bundled_env() {
             vec![
                 String::from("-c"),
                 String::from(
-                    "printf 'ENVCHECK LD=%s PIX=%s XDG=%s MARK=%s\\n' \
+                    "printf 'ENVCHECK LD=%s PIX=%s XDG=%s SNAP=%s SNAME=%s MARK=%s\\n' \
                      \"${LD_LIBRARY_PATH-__UNSET__}\" \
                      \"${GDK_PIXBUF_MODULE_FILE-__UNSET__}\" \
                      \"${XDG_DATA_DIRS-__UNSET__}\" \
+                     \"${SNAP-__UNSET__}\" \
+                     \"${SNAP_NAME-__UNSET__}\" \
                      \"${MUTINY_HOST_UNSET_LD_LIBRARY_PATH-__CLEAN__}\"; sleep 0.2",
                 ),
             ],
@@ -68,6 +75,7 @@ fn child_pty_restores_host_env_while_parent_keeps_bundled_env() {
         std::env::var("XDG_DATA_DIRS").as_deref(),
         Ok("/tmp/mutiny-fake-appdir/usr/share:/usr/share")
     );
+    assert_eq!(std::env::var("SNAP").as_deref(), Ok("/snap/mutiny/current"));
 
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut screen = String::new();
@@ -82,7 +90,7 @@ fn child_pty_restores_host_env_while_parent_keeps_bundled_env() {
 
     assert!(
         screen.contains(
-            "ENVCHECK LD=__UNSET__ PIX=__UNSET__ XDG=/host/share:/usr/share MARK=__CLEAN__"
+            "ENVCHECK LD=__UNSET__ PIX=__UNSET__ XDG=/host/share:/usr/share SNAP=__UNSET__ SNAME=__UNSET__ MARK=__CLEAN__"
         ),
         "child PTY did not receive scrubbed host environment; screen was:\n{screen}"
     );

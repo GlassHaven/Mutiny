@@ -11,9 +11,12 @@ on:
       - 'build.rs'
       - 'flake.nix'
       - 'packaging/**'
+      - 'snap/**'
+      - 'src/engine.rs'
       - 'src/sys.rs'
       - 'src/ipc.rs'
       - 'src/desktop.rs'
+      - 'tests/windows_e2e.rs'
       - '.github/workflows/packaging.yml'
   pull_request:
     paths:
@@ -22,9 +25,12 @@ on:
       - 'build.rs'
       - 'flake.nix'
       - 'packaging/**'
+      - 'snap/**'
+      - 'src/engine.rs'
       - 'src/sys.rs'
       - 'src/ipc.rs'
       - 'src/desktop.rs'
+      - 'tests/windows_e2e.rs'
       - '.github/workflows/packaging.yml'
 
 permissions:
@@ -35,9 +41,9 @@ env:
 
 jobs:
   linux-deb-appimage:
-    name: Linux (${{ matrix.arch }} tar.gz, deb, AppImage)
+    name: Linux (${{ matrix.arch }} tar.gz, deb, snap, AppImage)
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -74,11 +80,12 @@ jobs:
               rm -rf dist-linux
               ./packaging/linux/build-tarball.sh --out-dir dist-linux --arch "${{ matrix.arch }}"
               ./packaging/deb/build-deb.sh --out-dir dist-linux --arch "${{ matrix.arch }}"
+              ./packaging/snap/build-snap.sh --out-dir dist-linux --arch "${{ matrix.arch }}"
               ./packaging/appimage/build-appimage.sh --out-dir dist-linux --arch "${{ matrix.arch }}"
               chown -R '"$(id -u):$(id -g)"' dist-linux target
             '
 
-      - name: Smoke-test AppImage on clean Ubuntu 24.04 LTS (no GTK4)
+      - name: Smoke-test AppImage and Snap on clean Ubuntu 24.04 LTS (no GTK4)
         run: |
           set -euo pipefail
           docker run --rm \
@@ -87,13 +94,15 @@ jobs:
               export DEBIAN_FRONTEND=noninteractive
               apt-get -o Acquire::Retries=5 update -qq
               apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
-                xvfb xauth libgl1 libegl1 libgles2 libx11-6 fonts-dejavu-core fontconfig >/dev/null
+                xvfb xauth libgl1 libegl1 libgles2 libx11-6 fonts-dejavu-core fontconfig squashfs-tools >/dev/null
               ! dpkg -l libgtk-4-1 >/dev/null 2>&1
               APPIMG=$(ls /dist/Mutiny-v*-linux-${{ matrix.arch }}.AppImage | head -1)
               cd /tmp && "$APPIMG" --appimage-extract >/dev/null
               export APPIMAGE="$APPIMG"
               export MUTINY_SOCKET=/tmp/mutiny-u2404.sock
-              GSK_RENDERER=cairo xvfb-run -a /tmp/squashfs-root/AppRun --no-restore --shell /bin/sh &
+              export NO_AT_BRIDGE=1
+              export DBUS_SESSION_BUS_ADDRESS=disabled:
+              GSK_RENDERER=cairo xvfb-run -a /tmp/squashfs-root/AppRun --no-restore --shell /bin/sh >/tmp/appimg-xvfb.log 2>&1 &
               GUI_PID=$!
               for _ in $(seq 1 40); do
                 /tmp/squashfs-root/AppRun ctl list >/tmp/list.json 2>/dev/null && break
@@ -105,6 +114,24 @@ jobs:
               echo "$SCREEN" | grep -q "HOST_CHECK LD=UNSET APPDIR=UNSET GIO=UNSET"
               /tmp/squashfs-root/AppRun ctl quit >/dev/null
               wait "$GUI_PID"
+
+              SNAPFILE=$(ls /dist/mutiny_*_${{ matrix.deb_arch }}.snap | head -1)
+              unsquashfs -d /tmp/snap-root "$SNAPFILE" >/dev/null
+              grep -q "^confinement: classic$" /tmp/snap-root/meta/snap.yaml
+              export MUTINY_SOCKET=/tmp/mutiny-snap.sock
+              SNAP=/tmp/snap-root SNAP_NAME=mutiny GSK_RENDERER=cairo \
+                xvfb-run -a /tmp/snap-root/bin/mutiny-wrapper --no-restore --shell /bin/sh >/tmp/snap-xvfb.log 2>&1 &
+              SNAP_PID=$!
+              for _ in $(seq 1 40); do
+                SNAP=/tmp/snap-root /tmp/snap-root/bin/mutiny-wrapper ctl list >/dev/null 2>&1 && break
+                sleep 0.1
+              done
+              SNAP=/tmp/snap-root /tmp/snap-root/bin/mutiny-wrapper ctl send-input --text "printf \"SNAP_CHECK SNAP=%s NAME=%s\\n\" \"\${SNAP-UNSET}\" \"\${SNAP_NAME-UNSET}\"" --key enter >/dev/null
+              sleep 0.4
+              SNAP_SCREEN=$(SNAP=/tmp/snap-root /tmp/snap-root/bin/mutiny-wrapper ctl screen)
+              echo "$SNAP_SCREEN" | grep -q "SNAP_CHECK SNAP=UNSET NAME=UNSET"
+              SNAP=/tmp/snap-root /tmp/snap-root/bin/mutiny-wrapper ctl quit >/dev/null
+              wait "$SNAP_PID"
             '
 
       - name: Smoke-test .deb install on Ubuntu 26.04
@@ -116,15 +143,18 @@ jobs:
               export DEBIAN_FRONTEND=noninteractive
               apt-get -o Acquire::Retries=5 update -qq
               apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
-                /dist/mutiny_*_${{ matrix.deb_arch }}.deb xvfb xauth fonts-dejavu-core >/dev/null
+                /dist/mutiny_*_${{ matrix.deb_arch }}.deb xvfb xauth libgl1 libegl1 libgles2 libx11-6 fonts-dejavu-core fontconfig >/dev/null
               test -f /usr/share/applications/dev.mutiny.Terminal.desktop
               export MUTINY_SOCKET=/tmp/mutiny-deb.sock
-              GSK_RENDERER=cairo xvfb-run -a mutiny --no-restore --shell /bin/sh &
+              export NO_AT_BRIDGE=1
+              export DBUS_SESSION_BUS_ADDRESS=disabled:
+              GSK_RENDERER=cairo xvfb-run -a mutiny --no-restore --shell /bin/sh >/tmp/deb-xvfb.log 2>&1 &
               GUI_PID=$!
               for _ in $(seq 1 40); do
                 mutiny ctl list >/dev/null 2>&1 && break
                 sleep 0.1
               done
+              mutiny ctl list >/dev/null
               mutiny ctl quit >/dev/null
               wait "$GUI_PID"
             '
