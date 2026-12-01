@@ -4111,7 +4111,8 @@ impl AppController {
         let (new_win, new_tab) = self.workspace.borrow_mut().detach_split(pane_id)?;
 
         if let Some(old_win) = src_win {
-            if let Some(&delta) = self.window_zoom_pt.borrow().get(&old_win) {
+            let zoom_delta = self.window_zoom_pt.borrow().get(&old_win).copied();
+            if let Some(delta) = zoom_delta {
                 self.window_zoom_pt.borrow_mut().insert(new_win, delta);
             }
             self.reconcile_or_close_ui_window(old_win);
@@ -4203,14 +4204,16 @@ impl AppController {
             .map(|w| w.id);
         let new_win = self.workspace.borrow_mut().detach_tab(tab_id)?;
         if let Some(old_win) = src_win {
-            if let Some(&delta) = self.window_zoom_pt.borrow().get(&old_win) {
+            let zoom_delta = self.window_zoom_pt.borrow().get(&old_win).copied();
+            if let Some(delta) = zoom_delta {
                 self.window_zoom_pt.borrow_mut().insert(new_win, delta);
             }
             self.reconcile_or_close_ui_window(old_win);
         }
         self.ensure_ui_window(new_win);
         self.sync_ui_window(new_win);
-        if let Some(ui_win) = self.ui_windows.borrow().get(&new_win).cloned() {
+        let ui_win = self.ui_windows.borrow().get(&new_win).cloned();
+        if let Some(ui_win) = ui_win {
             ui_win.present();
         }
         Ok(new_win)
@@ -4254,7 +4257,8 @@ impl AppController {
         if let Some(win) = self.workspace.borrow_mut().window_mut(win_id) {
             win.quick = true;
         }
-        if let Some(ui) = self.ui_windows.borrow().get(&win_id).cloned() {
+        let ui = self.ui_windows.borrow().get(&win_id).cloned();
+        if let Some(ui) = ui {
             ui.set_hide_on_close(true);
         }
     }
@@ -4298,7 +4302,8 @@ impl AppController {
         };
         let show = !self.quick_visible.get();
         self.quick_visible.set(show);
-        if let Some(ui) = self.ui_windows.borrow().get(&win_id).cloned() {
+        let ui = self.ui_windows.borrow().get(&win_id).cloned();
+        if let Some(ui) = ui {
             if show {
                 ui.set_hide_on_close(true);
                 ui.gtk_window().set_visible(true);
@@ -4318,7 +4323,8 @@ impl AppController {
         if self.workspace.borrow().window(win_id).is_none() {
             return false;
         }
-        if let Some(ui) = self.ui_windows.borrow().get(&win_id).cloned() {
+        let ui = self.ui_windows.borrow().get(&win_id).cloned();
+        if let Some(ui) = ui {
             ui.close_programmatically();
         }
         self.handle_window_closed(win_id);
@@ -4358,7 +4364,8 @@ impl AppController {
     fn quit_if_empty(&self) {
         if self.workspace.borrow().windows().is_empty() {
             self.shutdown_ipc();
-            if let Some(app) = self.gtk_app.borrow().as_ref() {
+            let app = self.gtk_app.borrow().clone();
+            if let Some(app) = app {
                 app.quit();
             }
         }
@@ -4691,12 +4698,15 @@ impl AppController {
         let still_exists = self.workspace.borrow().window(win_id).is_some();
         if still_exists {
             self.sync_ui_window(win_id);
-        } else if let Some(ui_win) = self.ui_windows.borrow_mut().remove(&win_id) {
-            self.window_zoom_pt.borrow_mut().remove(&win_id);
-            self.sessions_menus
-                .borrow_mut()
-                .retain(|(w, _)| *w != Some(win_id));
-            ui_win.close_programmatically();
+        } else {
+            let ui_win = self.ui_windows.borrow_mut().remove(&win_id);
+            if let Some(ui_win) = ui_win {
+                self.window_zoom_pt.borrow_mut().remove(&win_id);
+                self.sessions_menus
+                    .borrow_mut()
+                    .retain(|(w, _)| *w != Some(win_id));
+                ui_win.close_programmatically();
+            }
         }
     }
 

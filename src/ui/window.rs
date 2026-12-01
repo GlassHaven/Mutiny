@@ -565,6 +565,13 @@ impl MutinyWindow {
             glib::Propagation::Proceed
         });
 
+        let tab_menu_destroy = this.inner.tab_menu.clone();
+        gtk_window.connect_destroy(move |_| {
+            if tab_menu_destroy.parent().is_some() {
+                tab_menu_destroy.unparent();
+            }
+        });
+
         this
     }
 

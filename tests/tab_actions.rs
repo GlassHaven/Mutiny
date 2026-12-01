@@ -391,6 +391,23 @@ esac
             .unwrap_or(true),
         "close-tab-target must remove the tab"
     );
+
+    // Closing the LAST remaining open tab while the window is active closes it
+    // cleanly without panicking when GTK synchronously fires `notify::is-active`
+    // during `gtk_window.close()` -> `any_window_focused()`.
+    gtk_win.present();
+    settle(&ctrl, 20);
+    gtk4::prelude::WidgetExt::activate_action(
+        &gtk_win,
+        "win.close-tab-target",
+        Some(&gtk4::glib::Variant::from(t_plain.0)),
+    )
+    .expect("closing the last tab must activate cleanly");
+    settle(&ctrl, 10);
+    assert!(
+        ctrl.workspace.borrow().windows().is_empty(),
+        "closing the last open tab must remove its window cleanly"
+    );
     let _ = p_attached;
 
     ctrl.shutdown_ipc();
