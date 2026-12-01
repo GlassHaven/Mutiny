@@ -2167,13 +2167,36 @@ fn osc7_authority_is_local(authority: &str, local_host: &str) -> bool {
     false
 }
 
+/// Strips the leading `/` from RFC 8089 Windows drive-letter URI paths
+/// (`/C:/Users/alice` -> `C:/Users/alice`), which Win32 `CreateProcessW`
+/// otherwise rejects with `ERROR_DIRECTORY` (`os error 267`).
+fn strip_rfc8089_windows_drive_slash(decoded: &str) -> &str {
+    let b = decoded.as_bytes();
+    if b.len() >= 3
+        && b[0] == b'/'
+        && b[1].is_ascii_alphabetic()
+        && b[2] == b':'
+        && (b.len() == 3 || b[3] == b'/' || b[3] == b'\\')
+    {
+        &decoded[1..]
+    } else {
+        decoded
+    }
+}
+
 fn parse_osc7_cwd(uri: &str, local_host: &str) -> Option<Osc7Cwd> {
     let rest = uri.strip_prefix("file://")?;
     let slash_pos = rest.find('/')?;
     let authority = &rest[..slash_pos];
     let raw_path = &rest[slash_pos..];
     if osc7_authority_is_local(authority, local_host) {
-        Some(Osc7Cwd::Local(PathBuf::from(percent_decode(raw_path))))
+        let decoded = percent_decode(raw_path);
+        let path_str = if cfg!(windows) {
+            strip_rfc8089_windows_drive_slash(&decoded)
+        } else {
+            decoded.as_str()
+        };
+        Some(Osc7Cwd::Local(PathBuf::from(path_str)))
     } else {
         Some(Osc7Cwd::Remote)
     }
@@ -2302,6 +2325,14 @@ mod tests {
             parse_osc7_cwd("file://box.remote.corp/tmp/a", "box"),
             Some(Osc7Cwd::Remote),
             "remote FQDN must never impersonate a short local hostname"
+        );
+        assert_eq!(
+            strip_rfc8089_windows_drive_slash("/D:/a/Mutiny/Mutiny"),
+            "D:/a/Mutiny/Mutiny"
+        );
+        assert_eq!(
+            strip_rfc8089_windows_drive_slash("/home/user"),
+            "/home/user"
         );
 
         engine.advance_bytes(b"\x1b]9;4;1;65\x07");

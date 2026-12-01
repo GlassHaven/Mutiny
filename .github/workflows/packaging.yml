@@ -72,7 +72,13 @@ jobs:
                 mirrors="http://mirrors.mit.edu/ubuntu-ports/ http://mirror.math.princeton.edu/pub/ubuntu-ports/ http://ports.ubuntu.com/ubuntu-ports/"
               fi
               for m in $mirrors; do
-                printf 'Types: deb\nURIs: %s\nSuites: resolute resolute-updates\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' "$m" > /etc/apt/sources.list.d/ubuntu.sources
+                {
+                  echo "Types: deb"
+                  echo "URIs: $m"
+                  echo "Suites: resolute resolute-updates"
+                  echo "Components: main universe"
+                  echo "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg"
+                } > /etc/apt/sources.list.d/ubuntu.sources
                 rm -rf /var/lib/apt/lists/*
                 if apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 update -qq \
                   && [ -n "$(apt-cache policy libgtk-4-dev | grep Candidate: | grep -v none || true)" ] \
@@ -167,7 +173,13 @@ jobs:
                 mirrors="http://mirrors.mit.edu/ubuntu-ports/ http://mirror.math.princeton.edu/pub/ubuntu-ports/ http://ports.ubuntu.com/ubuntu-ports/"
               fi
               for m in $mirrors; do
-                printf 'Types: deb\nURIs: %s\nSuites: resolute resolute-updates\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' "$m" > /etc/apt/sources.list.d/ubuntu.sources
+                {
+                  echo "Types: deb"
+                  echo "URIs: $m"
+                  echo "Suites: resolute resolute-updates"
+                  echo "Components: main universe"
+                  echo "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg"
+                } > /etc/apt/sources.list.d/ubuntu.sources
                 rm -rf /var/lib/apt/lists/*
                 if apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 update -qq && [ -n "$(apt-cache policy xvfb | grep Candidate: | grep -v none || true)" ]; then
                   break
