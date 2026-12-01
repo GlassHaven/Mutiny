@@ -1060,10 +1060,16 @@ impl PaneEngine {
         while let Some(pty) = self.pty.as_mut() {
             let read_res = pty.reader().read(&mut buf);
             match read_res {
+                #[cfg(unix)]
                 Ok(0) => {
                     slave_eof = true;
                     break;
                 }
+                // On Windows, alacritty_terminal's `UnblockedReader::read`
+                // returns `Ok(0)` for `Poll::Pending` (no bytes currently
+                // buffered); child exit is delivered via `next_child_event()`.
+                #[cfg(windows)]
+                Ok(0) => break,
                 Ok(n) => {
                     total_read += n;
                     notifications.extend(self.advance_bytes(&buf[..n]));

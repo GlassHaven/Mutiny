@@ -16,8 +16,33 @@ use serde_json::{Value, json};
 
 const TOKEN: &str = "pairing-token-0123456789abcdef";
 
+fn short_temp_root() -> PathBuf {
+    let td = std::env::temp_dir();
+    if td.as_os_str().len() > 36 && PathBuf::from("/tmp").is_dir() {
+        PathBuf::from("/tmp")
+    } else {
+        td
+    }
+}
+
 fn post(addr: SocketAddr, token: Option<&str>, body: &str) -> (u16, String) {
-    let mut stream = TcpStream::connect(addr).expect("connect");
+    let mut stream = {
+        let mut last_err = None;
+        let mut conn = None;
+        for _ in 0..20 {
+            match TcpStream::connect(addr) {
+                Ok(s) => {
+                    conn = Some(s);
+                    break;
+                }
+                Err(e) => {
+                    last_err = Some(e);
+                    thread::sleep(Duration::from_millis(15));
+                }
+            }
+        }
+        conn.unwrap_or_else(|| panic!("connect: {}", last_err.unwrap()))
+    };
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
         .expect("timeout");
@@ -68,11 +93,11 @@ fn harness_peers_with_modes(
     agent_mode: ConsentMode,
     spec: &[(&str, &str, ConsentMode)],
 ) -> Harness {
-    let dir = std::env::temp_dir().join(format!("mutiny-http-{tag}-{}", std::process::id()));
+    let dir = short_temp_root().join(format!("mhttp-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let operator_sock = dir.join("mutiny.sock");
-    let agent_sock = dir.join("mutiny-agent.sock");
+    let operator_sock = dir.join("op.sock");
+    let agent_sock = dir.join("ag.sock");
 
     let peers: Vec<HttpPeer> = spec
         .iter()
@@ -80,21 +105,16 @@ fn harness_peers_with_modes(
         .map(|(i, (label, token, _mode))| HttpPeer {
             label: (*label).to_owned(),
             token: (*token).to_owned(),
-            socket: dir.join(format!("mutiny-agent-peer-{i}.sock")),
+            socket: dir.join(format!("p{i}.sock")),
         })
         .collect();
     let modes: Vec<ConsentMode> = spec.iter().map(|(_, _, m)| *m).collect();
 
-    let handle = spawn(HttpMcpConfig {
-        bind: "127.0.0.1:0".parse().unwrap(),
-        peers: peers.clone(),
-    })
-    .expect("spawn http");
-    let http_addr = handle.local_addr;
-
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     let (stop_tx, stop_rx) = std::sync::mpsc::channel();
     let op = operator_sock.clone();
     let ag = agent_sock.clone();
+    let peers_for_ctrl = peers.clone();
     let audit = dir.join("audit.jsonl");
     let cfg = dir.join("config.toml");
     let stop = thread::spawn(move || {
@@ -107,11 +127,17 @@ fn harness_peers_with_modes(
         ctrl.start_ipc_listener(&op).expect("operator listener");
         ctrl.start_agent_listener(&ag, agent_mode)
             .expect("agent listener");
-        for (peer, mode) in peers.iter().zip(modes.iter()) {
+        for (peer, mode) in peers_for_ctrl.iter().zip(modes.iter()) {
             ctrl.start_http_peer_listener(&peer.socket, &peer.token, &peer.label, *mode)
                 .expect("peer relay listener");
         }
         ctrl.create_window(None).expect("pane");
+        let handle = spawn(HttpMcpConfig {
+            bind: "127.0.0.1:0".parse().unwrap(),
+            peers,
+        })
+        .expect("spawn http");
+        let _ = ready_tx.send(handle.local_addr);
         while stop_rx.try_recv().is_err() {
             ctrl.poll_once();
             thread::sleep(Duration::from_millis(5));
@@ -119,6 +145,9 @@ fn harness_peers_with_modes(
         ctrl.shutdown_ipc();
         drop(handle);
     });
+    let http_addr = ready_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("http harness ready");
     thread::sleep(Duration::from_millis(250));
     Harness {
         http_addr,
@@ -506,7 +535,7 @@ fn an_ask_peer_is_not_escalated_by_a_paired_sibling() {
 /// The carrier itself refuses Operator, independently of the parse boundary.
 #[test]
 fn a_peer_carrier_refuses_operator_even_if_asked_directly() {
-    let dir = std::env::temp_dir().join(format!("mutiny-op-guard-{}", std::process::id()));
+    let dir = short_temp_root().join(format!("mopg-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let ctrl = AppController::with_config(
