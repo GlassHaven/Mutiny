@@ -1,6 +1,6 @@
 # Maintainer: GlassHaven <https://github.com/GlassHaven/Mutiny>
 pkgname=mutiny
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="Pure Rust and GTK4 desktop terminal with pane mobility and consent-gated MCP"
 arch=('x86_64' 'aarch64')

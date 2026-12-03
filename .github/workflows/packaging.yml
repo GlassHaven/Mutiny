@@ -265,13 +265,14 @@ jobs:
               pacman -Sy --noconfirm archlinux-keyring
               pacman -Syu --noconfirm --needed gtk4 glib-networking hicolor-icon-theme rustup git
               useradd -m builder
+              PKGVER=$(awk -F= '/^pkgver=/{print $2; exit}' /work/packaging/arch/PKGBUILD)
               su - builder -c "
                 set -euo pipefail
                 rustup default stable
-                mkdir -p ~/build/src/Mutiny-1.0.0
-                cp -a /work/. ~/build/src/Mutiny-1.0.0/
-                rm -rf ~/build/src/Mutiny-1.0.0/target ~/build/src/Mutiny-1.0.0/dist*
-                (cd ~/build/src/Mutiny-1.0.0 && cargo fetch --locked)
+                mkdir -p ~/build/src/Mutiny-${PKGVER}
+                cp -a /work/. ~/build/src/Mutiny-${PKGVER}/
+                rm -rf ~/build/src/Mutiny-${PKGVER}/target ~/build/src/Mutiny-${PKGVER}/dist*
+                (cd ~/build/src/Mutiny-${PKGVER} && cargo fetch --locked)
                 cp /work/packaging/arch/PKGBUILD ~/build/PKGBUILD
                 cd ~/build
                 makepkg --noextract --nocheck --noconfirm
