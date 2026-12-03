@@ -259,13 +259,14 @@ jobs:
         if: matrix.arch == 'x86_64'
         run: |
           set -euo pipefail
+          PKGVER=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD | head -1)
           docker run --rm \
+            -e PKGVER="$PKGVER" \
             -v "$PWD:/work:ro" \
             archlinux:base-devel bash -euxo pipefail -c '
               pacman -Sy --noconfirm archlinux-keyring
               pacman -Syu --noconfirm --needed gtk4 glib-networking hicolor-icon-theme rustup git
               useradd -m builder
-              PKGVER=$(awk -F= '/^pkgver=/{print $2; exit}' /work/packaging/arch/PKGBUILD)
               su - builder -c "
                 set -euo pipefail
                 rustup default stable
