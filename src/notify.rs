@@ -191,7 +191,29 @@ fn send_macos(title: &str, body: &str) -> Result<(), String> {
 fn send(app_name: &str, title: &str, body: &str) -> Result<u32, String> {
     let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .map_err(|e| format!("no session bus: {e}"))?;
+    send_via_connection(&connection, app_name, title, body)
+}
 
+#[cfg(all(test, not(windows)))]
+fn send_to_address(address: &str, app_name: &str, title: &str, body: &str) -> Result<u32, String> {
+    let connection = gio::DBusConnection::for_address_sync(
+        address,
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+        None,
+        gio::Cancellable::NONE,
+    )
+    .map_err(|e| format!("no session bus: {e}"))?;
+    send_via_connection(&connection, app_name, title, body)
+}
+
+#[cfg(not(windows))]
+fn send_via_connection(
+    connection: &gio::DBusConnection,
+    app_name: &str,
+    title: &str,
+    body: &str,
+) -> Result<u32, String> {
     // Notify(s app_name, u replaces_id, s app_icon, s summary, s body,
     //        as actions, a{sv} hints, i expire_timeout) -> u id
     let actions = glib::Variant::array_from_iter::<String>([]);
@@ -258,10 +280,20 @@ mod tests {
     #[cfg(not(windows))]
     #[test]
     fn dbus_send_without_a_bus_is_an_error_not_a_panic() {
-        // In a bare container there is no session bus. The call must return
-        // an error rather than panic, so a pane survives a missing desktop.
-        let result = std::panic::catch_unwind(|| send("mutiny", "t", "b"));
-        assert!(result.is_ok(), "send must not panic without a bus");
+        // Connect to a nonexistent bus address so this exercises the missing-bus
+        // error path even on a live desktop without firing a real notification.
+        let result = std::panic::catch_unwind(|| {
+            send_to_address(
+                "unix:path=/nonexistent/mutiny-test-dbus-bus",
+                "mutiny",
+                "t",
+                "b",
+            )
+        });
+        let err = result
+            .expect("send must not panic without a bus")
+            .expect_err("nonexistent bus address must return an error");
+        assert!(err.contains("no session bus"), "unexpected error: {err}");
     }
 
     #[test]
