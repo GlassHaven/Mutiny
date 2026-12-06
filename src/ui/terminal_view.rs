@@ -18,7 +18,7 @@ use crate::app::AppController;
 use crate::config::ResolvedConfig;
 use crate::engine::{GridSize, KeyInput, KeyKind};
 use crate::graphics::{Image, ImageFormat};
-use crate::topology::PaneId;
+use crate::topology::{PaneId, SplitDirection};
 
 // Font, palette, and padding come from the config store, not constants here.
 // See src/config.rs for the key set and defaults.
@@ -64,6 +64,8 @@ mod imp {
         pub(crate) cache_key: RefCell<Option<RenderCacheKey>>,
         /// Rows rebuilt by the most recent snapshot. Test instrumentation.
         pub rows_rebuilt: Cell<usize>,
+        /// Highlighted edge half while a tab or pane is hovered over this terminal.
+        pub drop_preview_dir: Cell<Option<SplitDirection>>,
     }
 
     #[glib::object_subclass]
@@ -982,6 +984,33 @@ impl TerminalView {
                 &graphene::Rect::new(0.0, 0.0, w, 2.0),
             );
         }
+
+        // Pass 5: Live half-pane split preview while dragging a tab or pane over an edge
+        if let Some(dir) = self.imp().drop_preview_dir.get() {
+            let (rx, ry, rw, rh) = match dir {
+                SplitDirection::Left => (0.0, 0.0, w * 0.5, h),
+                SplitDirection::Right => (w * 0.5, 0.0, w * 0.5, h),
+                SplitDirection::Up => (0.0, 0.0, w, h * 0.5),
+                SplitDirection::Down => (0.0, h * 0.5, w, h * 0.5),
+            };
+            snapshot.append_color(
+                &rgb_to_gdk(cfg.accent, 0.22),
+                &graphene::Rect::new(rx, ry, rw, rh),
+            );
+            let border = rgb_to_gdk(cfg.accent, 0.90);
+            let t = 2.0f32;
+            snapshot.append_color(&border, &graphene::Rect::new(rx, ry, rw, t));
+            snapshot.append_color(&border, &graphene::Rect::new(rx, ry + rh - t, rw, t));
+            snapshot.append_color(&border, &graphene::Rect::new(rx, ry, t, rh));
+            snapshot.append_color(&border, &graphene::Rect::new(rx + rw - t, ry, t, rh));
+        }
+    }
+
+    pub fn set_drop_preview(&self, dir: Option<SplitDirection>) {
+        if self.imp().drop_preview_dir.get() != dir {
+            self.imp().drop_preview_dir.set(dir);
+            self.queue_draw();
+        }
     }
 
     /// Rows rebuilt by the most recent `render_snapshot`. Zero means the frame
@@ -1013,6 +1042,32 @@ impl TerminalView {
     pub fn invalidate_render_cache(&self) {
         self.imp().row_cache.borrow_mut().clear();
         *self.imp().cache_key.borrow_mut() = None;
+    }
+}
+
+/// Maps a pointer position `(x, y)` inside a `width x height` terminal canvas
+/// to the nearest edge (`Left`, `Right`, `Up`, `Down`) by normalized edge
+/// proximity so rectangular panes give balanced drop zones on all four sides.
+pub fn split_edge_for_point(x: f64, y: f64, width: f64, height: f64) -> SplitDirection {
+    if width <= 0.0 || height <= 0.0 {
+        return SplitDirection::Right;
+    }
+    let left = (x / width).clamp(0.0, 1.0);
+    let right = ((width - x) / width).clamp(0.0, 1.0);
+    let top = (y / height).clamp(0.0, 1.0);
+    let bottom = ((height - y) / height).clamp(0.0, 1.0);
+    let min_x = left.min(right);
+    let min_y = top.min(bottom);
+    if min_y <= min_x {
+        if top <= bottom {
+            SplitDirection::Up
+        } else {
+            SplitDirection::Down
+        }
+    } else if left <= right {
+        SplitDirection::Left
+    } else {
+        SplitDirection::Right
     }
 }
 
@@ -1186,5 +1241,28 @@ fn map_gdk_key(keyval: gdk::Key) -> Option<KeyKind> {
         gdk::Key::F11 => Some(KeyKind::Function(11)),
         gdk::Key::F12 => Some(KeyKind::Function(12)),
         other => other.to_unicode().map(KeyKind::Char),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_edge_for_point_picks_nearest_normalized_edge() {
+        let (w, h) = (800.0, 400.0);
+        assert_eq!(
+            split_edge_for_point(40.0, 200.0, w, h),
+            SplitDirection::Left
+        );
+        assert_eq!(
+            split_edge_for_point(760.0, 200.0, w, h),
+            SplitDirection::Right
+        );
+        assert_eq!(split_edge_for_point(400.0, 30.0, w, h), SplitDirection::Up);
+        assert_eq!(
+            split_edge_for_point(400.0, 370.0, w, h),
+            SplitDirection::Down
+        );
     }
 }

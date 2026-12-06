@@ -862,6 +862,7 @@ fn unfocused_consent_relays_hmac_across_tiers_enforces_irreversible_oneshot_and_
         &IpcRequest::Split {
             pane: None,
             axis: SplitAxis::Horizontal,
+            direction: None,
             cwd: None,
         },
         Duration::from_secs(5),

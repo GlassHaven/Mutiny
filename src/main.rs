@@ -17,7 +17,7 @@ use mutiny::ipc::{
     default_socket_path, send_request,
 };
 use mutiny::mcp::McpBridge;
-use mutiny::topology::{PaneId, SplitAxis, TabId, WindowId};
+use mutiny::topology::{PaneId, SplitAxis, SplitDirection, TabId, WindowId};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -204,10 +204,14 @@ enum CtlVerb {
         #[arg(long)]
         cwd: Option<PathBuf>,
     },
-    /// Split the active (or specified) pane right (default) or down (`--down`)
+    /// Split the active (or specified) pane right (default), left (`--left`), up (`--up`), or down (`--down`)
     Split {
         #[arg(long)]
         pane: Option<u64>,
+        #[arg(long)]
+        left: bool,
+        #[arg(long)]
+        up: bool,
         #[arg(long)]
         down: bool,
         #[arg(long)]
@@ -268,7 +272,7 @@ enum CtlVerb {
         /// Omit to auto-name the smallest free mutiny-N
         #[arg(long)]
         name: Option<String>,
-        /// window, tab (default), split-right, split-down
+        /// window, tab (default), split-left, split-up, split-right, split-down
         #[arg(long, default_value = "tab")]
         mode: String,
         #[arg(long)]
@@ -425,7 +429,7 @@ enum CtlVerb {
         kind: String,
         #[arg(long)]
         host: Option<String>,
-        /// window, tab (default), split-right, split-down
+        /// window, tab (default), split-left, split-up, split-right, split-down
         #[arg(long, default_value = "tab")]
         mode: String,
         #[arg(long)]
@@ -635,15 +639,29 @@ fn run_ctl(socket_path: &Path, verb: CtlVerb) -> ExitCode {
             window: window.map(WindowId),
             cwd,
         },
-        CtlVerb::Split { pane, down, cwd } => IpcRequest::Split {
-            pane: pane.map(PaneId),
-            axis: if down {
-                SplitAxis::Vertical
-            } else {
-                SplitAxis::Horizontal
-            },
+        CtlVerb::Split {
+            pane,
+            left,
+            up,
+            down,
             cwd,
-        },
+        } => {
+            let dir = if left {
+                SplitDirection::Left
+            } else if up {
+                SplitDirection::Up
+            } else if down {
+                SplitDirection::Down
+            } else {
+                SplitDirection::Right
+            };
+            IpcRequest::Split {
+                pane: pane.map(PaneId),
+                axis: dir.axis(),
+                direction: Some(dir),
+                cwd,
+            }
+        }
         CtlVerb::Focus { pane } => IpcRequest::Focus { pane: PaneId(pane) },
         CtlVerb::DetachSplit { pane } => IpcRequest::DetachSplit {
             pane: pane.map(PaneId),
@@ -707,7 +725,9 @@ fn run_ctl(socket_path: &Path, verb: CtlVerb) -> ExitCode {
                 }
             };
             let Some(mode) = mutiny::mux::SessionMode::parse(&mode) else {
-                eprintln!("unknown mode: expected window, tab, split-right, or split-down");
+                eprintln!(
+                    "unknown mode: expected window, tab, split-left, split-up, split-right, or split-down"
+                );
                 return ExitCode::from(2);
             };
             IpcRequest::NewSession {
@@ -866,7 +886,9 @@ fn run_ctl(socket_path: &Path, verb: CtlVerb) -> ExitCode {
                 }
             };
             let Some(mode) = mutiny::mux::SessionMode::parse(&mode) else {
-                eprintln!("unknown mode: expected window, tab, split-right, or split-down");
+                eprintln!(
+                    "unknown mode: expected window, tab, split-left, split-up, split-right, or split-down"
+                );
                 return ExitCode::from(2);
             };
             IpcRequest::OpenSession {

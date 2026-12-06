@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::action::{ACTIONS, ActionId, ConsentTier, spec};
 use crate::engine::{CommandRecord, PaneSnapshot, ScrollbackMatch};
-use crate::topology::{ExitedPaneRecord, PaneId, SplitAxis, TabId, WindowId, WorkspaceSummary};
+use crate::topology::{
+    ExitedPaneRecord, PaneId, SplitAxis, SplitDirection, TabId, WindowId, WorkspaceSummary,
+};
 
 /// Wire version of the JSONL envelope. Bump on any breaking shape change;
 /// the server refuses envelopes that do not match.
@@ -132,6 +134,8 @@ pub enum IpcRequest {
     Split {
         pane: Option<PaneId>,
         axis: SplitAxis,
+        #[serde(default)]
+        direction: Option<SplitDirection>,
         cwd: Option<PathBuf>,
     },
     Focus {
@@ -1539,6 +1543,7 @@ pub fn verb_samples() -> Vec<IpcRequest> {
         IpcRequest::Split {
             pane: None,
             axis: SplitAxis::Horizontal,
+            direction: None,
             cwd: None,
         },
         IpcRequest::Focus { pane: PaneId(1) },

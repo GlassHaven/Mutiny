@@ -1470,6 +1470,44 @@
      }
     },
     {
+     "name": "action_split_left_summary",
+     "en": "Split active pane horizontally, placing the new pane on the left",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تقسيم اللوحة النشطة أفقياً ووضع اللوحة الجديدة على اليسار",
+      "bn": "সক্রিয় পেনটি অনুভূমিকভাবে বিভক্ত করে বামে নতুন পেন খুলুন",
+      "de": "Aktiven Bereich horizontal teilen und neuen Bereich links platzieren",
+      "es": "Dividir el panel activo horizontalmente colocando el nuevo panel a la izquierda",
+      "fr": "Diviser le volet actif horizontalement en plaçant le nouveau volet à gauche",
+      "hi": "सक्रिय पैन को क्षैतिज रूप से बाईं ओर नए पैन के साथ विभाजित करें",
+      "ja": "アクティブなペインを水平に分割し、左側に新しいペインを配置",
+      "ko": "활성 패널을 가로로 분할하여 왼쪽에 새 패널 배치",
+      "pt": "Dividir o painel ativo horizontalmente colocando o novo painel à esquerda",
+      "ru": "Разделить активную панель горизонтально, разместив новую слева",
+      "zh": "水平拆分当前窗格，将新窗格置于左侧"
+     }
+    },
+    {
+     "name": "action_split_left_title",
+     "en": "Split Left",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تقسيم لليسار",
+      "bn": "বামে বিভক্ত করুন",
+      "de": "Nach links teilen",
+      "es": "Dividir a la izquierda",
+      "fr": "Diviser à gauche",
+      "hi": "बाईं ओर विभाजित करें",
+      "ja": "左に分割",
+      "ko": "왼쪽으로 분할",
+      "pt": "Dividir à esquerda",
+      "ru": "Разделить влево",
+      "zh": "向左拆分"
+     }
+    },
+    {
      "name": "action_split_right_summary",
      "en": "Split active pane horizontally into left and right panes",
      "comment": "Actions & Command Palette",
@@ -1505,6 +1543,44 @@
       "pt": "Dividir à direita",
       "ru": "Разделить по горизонтали",
       "zh": "向右分屏"
+     }
+    },
+    {
+     "name": "action_split_up_summary",
+     "en": "Split active pane vertically, placing the new pane above",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تقسيم اللوحة النشطة عمودياً ووضع اللوحة الجديدة بالأعلى",
+      "bn": "সক্রিয় পেনটি উল্লম্বভাবে বিভক্ত করে উপরে নতুন পেন খুলুন",
+      "de": "Aktiven Bereich vertikal teilen und neuen Bereich oben platzieren",
+      "es": "Dividir el panel activo verticalmente colocando el nuevo panel arriba",
+      "fr": "Diviser le volet actif verticalement en plaçant le nouveau volet au-dessus",
+      "hi": "सक्रिय पैन को लंबवत रूप से ऊपर नए पैन के साथ विभाजित करें",
+      "ja": "アクティブなペインを垂直に分割し、上側に新しいペインを配置",
+      "ko": "활성 패널을 세로로 분할하여 위쪽에 새 패널 배치",
+      "pt": "Dividir o painel ativo verticalmente colocando o novo painel acima",
+      "ru": "Разделить активную панель вертикально, разместив новую сверху",
+      "zh": "垂直拆分当前窗格，将新窗格置于上方"
+     }
+    },
+    {
+     "name": "action_split_up_title",
+     "en": "Split Up",
+     "comment": "Actions & Command Palette",
+     "args": [],
+     "t": {
+      "ar": "تقسيم للأعلى",
+      "bn": "উপরে বিভক্ত করুন",
+      "de": "Nach oben teilen",
+      "es": "Dividir hacia arriba",
+      "fr": "Diviser vers le haut",
+      "hi": "ऊपर विभाजित करें",
+      "ja": "上に分割",
+      "ko": "위로 분할",
+      "pt": "Dividir acima",
+      "ru": "Разделить вверх",
+      "zh": "向上拆分"
      }
     },
     {

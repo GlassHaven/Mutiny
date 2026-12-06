@@ -13,8 +13,8 @@ use crate::action::{
 use crate::app::{AppController, ConsentResolution};
 use crate::engine::AttentionReason;
 use crate::mux::{HostState, MuxInventory, MuxKind, SessionMode};
-use crate::topology::{PaneId, SplitAxis, SplitNode, TabId, WindowId};
-use crate::ui::terminal_view::TerminalView;
+use crate::topology::{PaneId, SplitAxis, SplitDirection, SplitNode, TabId, WindowId};
+use crate::ui::terminal_view::{TerminalView, split_edge_for_point};
 
 #[derive(Clone)]
 pub struct MutinyWindow {
@@ -69,6 +69,8 @@ struct MutinyWindowInner {
     search_status: gtk4::Label,
     content_slot: gtk4::Box,
     pane_views: RefCell<HashMap<PaneId, TerminalView>>,
+    /// Per-pane drag header title labels (only populated when a tab has 2+ panes).
+    pane_headers: RefCell<HashMap<PaneId, gtk4::Label>>,
     /// Button plus its two labels, so a refresh updates the labels rather than
     /// calling `set_label`, which would replace the two-line child.
     tab_buttons: RefCell<Vec<(TabId, gtk4::Button, gtk4::Label, gtk4::Label)>>,
@@ -164,38 +166,106 @@ impl MutinyWindow {
         tab_menu.set_parent(&gtk_window);
         tab_menu.set_has_arrow(false);
         let toolbar_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
-        for (glyph, action, tip) in [
-            ("+", "win.new-tab", "New Tab (Ctrl+Shift+T)"),
-            ("→", "win.split-right", "Split Right (Ctrl+Shift+R)"),
-            ("↓", "win.split-down", "Split Down (Ctrl+Shift+E)"),
+        for (glyph, action, tip, split_drop_dir) in [
+            ("+", "win.new-tab", "New Tab (Ctrl+Shift+T)", None),
+            (
+                "←",
+                "win.split-left",
+                "Split Left (click or drop tab/pane here)",
+                Some(SplitDirection::Left),
+            ),
+            (
+                "↑",
+                "win.split-up",
+                "Split Up (click or drop tab/pane here)",
+                Some(SplitDirection::Up),
+            ),
+            (
+                "↓",
+                "win.split-down",
+                "Split Down (Ctrl+Shift+E, or drop tab/pane here)",
+                Some(SplitDirection::Down),
+            ),
+            (
+                "→",
+                "win.split-right",
+                "Split Right (Ctrl+Shift+R, or drop tab/pane here)",
+                Some(SplitDirection::Right),
+            ),
             (
                 "↗",
                 "win.detach-split",
                 "Detach Split to Window (Ctrl+Shift+D)",
+                None,
             ),
-            ("⌘", "win.command-palette", "Command Palette (Ctrl+Shift+P)"),
+            (
+                "⌘",
+                "win.command-palette",
+                "Command Palette (Ctrl+Shift+P)",
+                None,
+            ),
             (
                 "?",
                 "win.keybind-cheatsheet",
                 "Keybind Cheatsheet (Ctrl+Shift+?)",
+                None,
             ),
-            ("☰", "win.toggle-menubar", "Toggle Menu Bar (Ctrl+Shift+M)"),
+            (
+                "☰",
+                "win.toggle-menubar",
+                "Toggle Menu Bar (Ctrl+Shift+M)",
+                None,
+            ),
         ] {
             ensure_compact_toolbar_css();
             let btn = make_action_button(glyph, action, tip);
             btn.add_css_class("compact-toolbar");
+            if let Some(dir) = split_drop_dir {
+                let ctrl_split_drop = Rc::downgrade(&controller);
+                let win_for_split_drop = window_id;
+                attach_workspace_drop_target(
+                    &btn,
+                    |_, _| {},
+                    || {},
+                    move |payload, _, _| {
+                        let Some(c) = ctrl_split_drop.upgrade() else {
+                            return false;
+                        };
+                        match payload {
+                            DragPayload::Tab(tid) => {
+                                c.dock_tab_into_window_active_pane(tid, win_for_split_drop, dir)
+                            }
+                            DragPayload::Pane(pid) => {
+                                c.move_pane_to_window_active_pane(pid, win_for_split_drop, dir)
+                            }
+                        }
+                    },
+                );
+            }
             toolbar_box.append(&btn);
         }
         chrome_bar.append(&toolbar_box);
         {
             let ctrl_chrome_drop = Rc::downgrade(&controller);
             let win_for_chrome_drop = window_id;
-            attach_tab_drop_target(&chrome_bar, move |dragged_tab| {
-                let Some(c) = ctrl_chrome_drop.upgrade() else {
-                    return false;
-                };
-                c.move_tab_to_window(dragged_tab, win_for_chrome_drop, None)
-            });
+            attach_workspace_drop_target(
+                &chrome_bar,
+                |_, _| {},
+                || {},
+                move |payload, _, _| {
+                    let Some(c) = ctrl_chrome_drop.upgrade() else {
+                        return false;
+                    };
+                    match payload {
+                        DragPayload::Tab(dragged_tab) => {
+                            c.move_tab_to_window(dragged_tab, win_for_chrome_drop, None)
+                        }
+                        DragPayload::Pane(dragged_pane) => {
+                            c.move_pane_to_new_tab(dragged_pane, win_for_chrome_drop, None)
+                        }
+                    }
+                },
+            );
         }
         {
             // Allow `Ctrl+Scroll` directly over the session tab strip too, while
@@ -404,47 +474,41 @@ impl MutinyWindow {
         content_slot.set_hexpand(true);
         content_slot.set_vexpand(true);
 
-        // Drag-to-redock / drag-to-detach: dropping a tab from ANOTHER Mutiny
-        // window onto this terminal area redocks that tab into this window;
-        // dropping a tab from THIS window onto its own terminal area detaches
-        // its active pane into a fresh window.
+        // Fallback drop target on `content_slot` when dropping outside a
+        // `TerminalView` child (each `TerminalView` handles edge-splitting first).
         {
             let ctrl_detach = Rc::downgrade(&controller);
             let win_for_detach = window_id;
-            attach_tab_drop_target(&content_slot, move |dragged_tab| {
-                let Some(c) = ctrl_detach.upgrade() else {
-                    return false;
-                };
-                let (src_win, active_pane) = {
-                    let ws = c.workspace.borrow();
-                    let found = ws.windows().iter().find_map(|w| {
-                        w.tabs
-                            .iter()
-                            .find(|t| t.id == dragged_tab)
-                            .map(|t| (w.id, t.active_pane))
-                    });
-                    match found {
-                        Some((w, p)) => (Some(w), Some(p)),
-                        None => (None, None),
-                    }
-                };
-                match src_win {
-                    Some(w) if w != win_for_detach => {
-                        c.move_tab_to_window(dragged_tab, win_for_detach, None)
-                    }
-                    Some(_) => {
-                        if c.detach_tab(dragged_tab).is_ok() {
-                            true
-                        } else {
-                            match active_pane {
-                                Some(p) => c.detach_split(Some(p)).is_ok(),
-                                None => false,
+            attach_workspace_drop_target(
+                &content_slot,
+                |_, _| {},
+                || {},
+                move |payload, _, _| {
+                    let Some(c) = ctrl_detach.upgrade() else {
+                        return false;
+                    };
+                    match payload {
+                        DragPayload::Tab(dragged_tab) => {
+                            let src_win = c
+                                .workspace
+                                .borrow()
+                                .windows()
+                                .iter()
+                                .find(|w| w.tabs.iter().any(|t| t.id == dragged_tab))
+                                .map(|w| w.id);
+                            match src_win {
+                                Some(w) if w != win_for_detach => {
+                                    c.move_tab_to_window(dragged_tab, win_for_detach, None)
+                                }
+                                _ => false,
                             }
                         }
+                        DragPayload::Pane(dragged_pane) => {
+                            c.move_pane_to_new_tab(dragged_pane, win_for_detach, None)
+                        }
                     }
-                    None => false,
-                }
-            });
+                },
+            );
         }
 
         let root_vbox = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -499,6 +563,7 @@ impl MutinyWindow {
                 search_status,
                 content_slot,
                 pane_views: RefCell::new(HashMap::new()),
+                pane_headers: RefCell::new(HashMap::new()),
                 tab_buttons: RefCell::new(Vec::new()),
                 controller: Rc::downgrade(&controller),
                 closing_programmatically: Cell::new(false),
@@ -1395,12 +1460,24 @@ impl MutinyWindow {
             {
                 let ctrl_drop = Rc::downgrade(&ctrl);
                 let win_for_drop = self.inner.window_id;
-                attach_tab_drop_target(&btn, move |dragged_tab| {
-                    let Some(c) = ctrl_drop.upgrade() else {
-                        return false;
-                    };
-                    c.move_tab_to_window(dragged_tab, win_for_drop, Some(idx))
-                });
+                attach_workspace_drop_target(
+                    &btn,
+                    |_, _| {},
+                    || {},
+                    move |payload, _, _| {
+                        let Some(c) = ctrl_drop.upgrade() else {
+                            return false;
+                        };
+                        match payload {
+                            DragPayload::Tab(dragged_tab) => {
+                                c.move_tab_to_window(dragged_tab, win_for_drop, Some(idx))
+                            }
+                            DragPayload::Pane(dragged_pane) => {
+                                c.move_pane_to_new_tab(dragged_pane, win_for_drop, Some(idx))
+                            }
+                        }
+                    },
+                );
             }
 
             // Right-click opens a per-tab menu. The tab DragSource is
@@ -1465,13 +1542,24 @@ impl MutinyWindow {
             self.inner.content_slot.remove(&child);
         }
         self.inner.pane_views.borrow_mut().clear();
+        self.inner.pane_headers.borrow_mut().clear();
 
         let mut views_map = HashMap::new();
-        let tree_widget =
-            build_split_widget(&active_tree, &ctrl, &mut views_map, active_tab_id, &[]);
+        let mut headers_map = HashMap::new();
+        let in_split = matches!(active_tree, SplitNode::Split { .. });
+        let tree_widget = build_split_widget_inner(
+            &active_tree,
+            &ctrl,
+            &mut views_map,
+            Some(&mut headers_map),
+            active_tab_id,
+            &[],
+            in_split,
+        );
         self.inner.content_slot.append(&tree_widget);
         let focus_view = views_map.get(&active_pane_id).cloned();
         *self.inner.pane_views.borrow_mut() = views_map;
+        *self.inner.pane_headers.borrow_mut() = headers_map;
 
         if let Some(v) = focus_view {
             v.grab_focus();
@@ -1508,6 +1596,13 @@ impl MutinyWindow {
             if let Some((lbl, sub)) = labels.get(tid) {
                 title_label.set_text(lbl);
                 sub_label.set_text(sub);
+            }
+        }
+
+        if !self.inner.pane_headers.borrow().is_empty() {
+            let ws = ctrl.workspace.borrow();
+            for (pid, header_label) in self.inner.pane_headers.borrow().iter() {
+                header_label.set_text(&truncate_label(&ws.pane_display_title(*pid), 36));
             }
         }
 
@@ -1684,15 +1779,20 @@ impl MutinyWindow {
             ws.window(self.inner.window_id)
                 .and_then(|w| w.active_pane())
                 .and_then(|pid| {
-                    ws.pane(pid)
-                        .and_then(|e| e.agent_notice().map(|m| (pid, m.to_owned())))
+                    ws.pane(pid).and_then(|e| {
+                        e.agent_notice().map(|m| {
+                            (
+                                truncate_label(&ws.pane_display_title(pid), 32),
+                                m.to_owned(),
+                            )
+                        })
+                    })
                 })
         };
-        if let Some((pid, msg)) = active_notice {
-            let pane_str = pid.to_string();
+        if let Some((pane_title, msg)) = active_notice {
             self.inner.notice_label.set_text(&crate::i18n::tr_fmt(
                 "bar_notice_label",
-                &[("pane", &pane_str), ("message", &msg)],
+                &[("pane", &pane_title), ("message", &msg)],
             ));
             self.inner.notice_bar.set_visible(true);
         } else {
@@ -4271,6 +4371,13 @@ fn attach_escape_to_close(dialog: &gtk4::Window) {
 }
 
 const TAB_DND_MIME: &str = "application/x-mutiny-tab";
+const PANE_DND_MIME: &str = "application/x-mutiny-pane";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DragPayload {
+    Tab(TabId),
+    Pane(PaneId),
+}
 
 fn attach_tab_drag_source(btn: &gtk4::Button, tid: TabId, ctrl: &Rc<AppController>) {
     let drag = gtk4::DragSource::new();
@@ -4323,24 +4430,126 @@ fn attach_tab_drag_source(btn: &gtk4::Button, tid: TabId, ctrl: &Rc<AppControlle
     btn.add_controller(drag);
 }
 
-fn attach_tab_drop_target<W, F>(widget: &W, on_drop: F)
+fn attach_pane_drag_source<W: IsA<gtk4::Widget>>(
+    handle: &W,
+    pid: PaneId,
+    ctrl: &Rc<AppController>,
+) {
+    let drag = gtk4::DragSource::new();
+    drag.set_actions(gdk::DragAction::MOVE);
+    let dragged_id = pid.0;
+    drag.connect_prepare(move |_, _, _| {
+        let val_provider = gdk::ContentProvider::for_value(&glib::Value::from(dragged_id));
+        let mime_provider = gdk::ContentProvider::for_bytes(
+            PANE_DND_MIME,
+            &glib::Bytes::from(&dragged_id.to_le_bytes()),
+        );
+        Some(gdk::ContentProvider::new_union(&[
+            val_provider,
+            mime_provider,
+        ]))
+    });
+    let widget_for_icon = handle.clone();
+    drag.connect_drag_begin(move |src, _| {
+        let paintable = gtk4::WidgetPaintable::new(Some(&widget_for_icon));
+        src.set_icon(Some(&paintable), 12, 12);
+    });
+    let ctrl_cancel = Rc::downgrade(ctrl);
+    drag.connect_drag_cancel(move |_, _, reason| {
+        if reason != gdk::DragCancelReason::NoTarget {
+            return false;
+        }
+        let Some(c) = ctrl_cancel.upgrade() else {
+            return false;
+        };
+        let can_detach = c
+            .workspace
+            .borrow()
+            .locate_pane(pid)
+            .and_then(|(wid, tid)| {
+                let ws = c.workspace.borrow();
+                let w = ws.window(wid)?;
+                let t = w.tabs.iter().find(|t| t.id == tid)?;
+                Some(!w.quick && (w.tabs.len() > 1 || t.root != SplitNode::Leaf(pid)))
+            })
+            .unwrap_or(false);
+        if !can_detach {
+            return false;
+        }
+        glib::idle_add_local_once(move || {
+            let _ = c.detach_split(Some(pid));
+        });
+        true
+    });
+    handle.add_controller(drag);
+}
+
+fn attach_workspace_drop_target<W, M, L, F>(widget: &W, on_motion: M, on_leave: L, on_drop: F)
 where
     W: IsA<gtk4::Widget>,
-    F: Fn(TabId) -> bool + 'static,
+    M: Fn(f64, f64) + 'static,
+    L: Fn() + 'static,
+    F: Fn(DragPayload, f64, f64) -> bool + 'static,
 {
+    let on_motion = Rc::new(on_motion);
+    let on_leave = Rc::new(on_leave);
     let on_drop = Rc::new(on_drop);
     let formats = gdk::ContentFormatsBuilder::new()
         .add_type(glib::Type::U64)
+        .add_mime_type(PANE_DND_MIME)
         .add_mime_type(TAB_DND_MIME)
         .build();
     let target = gtk4::DropTargetAsync::new(Some(formats), gdk::DragAction::MOVE);
-    target.connect_drop(move |_, drop, _, _| {
+
+    let accept_formats = |drop: &gdk::Drop| -> bool {
+        let fmts = drop.formats();
+        fmts.contain_mime_type(PANE_DND_MIME) || fmts.contain_mime_type(TAB_DND_MIME)
+    };
+
+    let motion_enter = Rc::clone(&on_motion);
+    target.connect_drag_enter(move |_, drop, x, y| {
+        if !accept_formats(drop) {
+            return gdk::DragAction::empty();
+        }
+        motion_enter(x, y);
+        gdk::DragAction::MOVE
+    });
+
+    let motion_move = Rc::clone(&on_motion);
+    target.connect_drag_motion(move |_, drop, x, y| {
+        if !accept_formats(drop) {
+            return gdk::DragAction::empty();
+        }
+        motion_move(x, y);
+        gdk::DragAction::MOVE
+    });
+
+    let leave_cb = Rc::clone(&on_leave);
+    target.connect_drag_leave(move |_, _| {
+        leave_cb();
+    });
+
+    let leave_drop = Rc::clone(&on_leave);
+    target.connect_drop(move |_, drop, x, y| {
+        leave_drop();
+        let fmts = drop.formats();
+        let is_pane = fmts.contain_mime_type(PANE_DND_MIME);
+        let is_tab = fmts.contain_mime_type(TAB_DND_MIME);
+        if !is_pane && !is_tab {
+            drop.finish(gdk::DragAction::empty());
+            return false;
+        }
         // Fast in-process path when GDK preserves the local GdkDrag object.
         if let Some(local_drag) = drop.drag()
             && let Ok(val) = local_drag.content().value(glib::Type::U64)
             && let Ok(raw_id) = val.get::<u64>()
         {
-            let ok = on_drop(TabId(raw_id));
+            let payload = if is_pane {
+                DragPayload::Pane(PaneId(raw_id))
+            } else {
+                DragPayload::Tab(TabId(raw_id))
+            };
+            let ok = on_drop(payload, x, y);
             drop.finish(if ok {
                 gdk::DragAction::MOVE
             } else {
@@ -4348,15 +4557,12 @@ where
             });
             return ok;
         }
-        // Wayland/X11 compositor pipe fallback over `application/x-mutiny-tab`.
-        if !drop.formats().contain_mime_type(TAB_DND_MIME) {
-            drop.finish(gdk::DragAction::empty());
-            return false;
-        }
+        // Wayland/X11 compositor pipe fallback over custom MIME bytes.
+        let mime = if is_pane { PANE_DND_MIME } else { TAB_DND_MIME };
         let drop_cl = drop.clone();
         let on_drop_cl = Rc::clone(&on_drop);
         drop.read_async(
-            &[TAB_DND_MIME],
+            &[mime],
             glib::Priority::DEFAULT,
             None::<&gtk4::gio::Cancellable>,
             move |res| {
@@ -4365,7 +4571,15 @@ where
                         .read_bytes(8, None::<&gtk4::gio::Cancellable>)
                         .ok()
                         .and_then(|b| <[u8; 8]>::try_from(b.as_ref()).ok())
-                        .is_some_and(|arr| on_drop_cl(TabId(u64::from_le_bytes(arr)))),
+                        .is_some_and(|arr| {
+                            let id = u64::from_le_bytes(arr);
+                            let payload = if is_pane {
+                                DragPayload::Pane(PaneId(id))
+                            } else {
+                                DragPayload::Tab(TabId(id))
+                            };
+                            on_drop_cl(payload, x, y)
+                        }),
                     Err(_) => false,
                 };
                 drop_cl.finish(if ok {
@@ -4381,7 +4595,7 @@ where
 }
 
 /// Tight padding for the glyph-only toolbar buttons, scalable session tab
-/// buttons, and subtle drop-target highlight when dragging tabs.
+/// buttons, slim split-pane drag headers, and drop-target highlight.
 fn ensure_compact_toolbar_css() {
     use std::cell::Cell;
     thread_local! { static INSTALLED: Cell<bool> = const { Cell::new(false) }; }
@@ -4401,6 +4615,11 @@ fn ensure_compact_toolbar_css() {
          button.session-tab-large { padding-left: 10px; padding-right: 10px; \
          padding-top: 4px; padding-bottom: 4px; } \
          label.tab-subtitle { font-size: 0.82em; } \
+         box.pane-drag-bar { padding: 1px 6px; min-height: 18px; \
+         border-bottom: 1px solid alpha(@theme_fg_color, 0.12); \
+         background-color: alpha(@theme_fg_color, 0.04); } \
+         label.pane-drag-title { font-size: 0.82em; } \
+         button.pane-close-btn { padding: 0px 4px; min-width: 0; min-height: 0; } \
          *:drop(active) { outline: 1px solid @theme_selected_bg_color; outline-offset: -1px; }",
     );
     gtk4::style_context_add_provider_for_display(
@@ -4461,11 +4680,122 @@ pub fn build_split_widget(
     tab_id: TabId,
     path: &[bool],
 ) -> gtk4::Widget {
+    let in_split = matches!(node, SplitNode::Split { .. });
+    build_split_widget_inner(node, ctrl, views_out, None, tab_id, path, in_split)
+}
+
+fn build_split_widget_inner(
+    node: &SplitNode,
+    ctrl: &Rc<AppController>,
+    views_out: &mut HashMap<PaneId, TerminalView>,
+    mut pane_headers_out: Option<&mut HashMap<PaneId, gtk4::Label>>,
+    tab_id: TabId,
+    path: &[bool],
+    in_split: bool,
+) -> gtk4::Widget {
     match node {
         SplitNode::Leaf(pane_id) => {
-            let view = TerminalView::new(*pane_id, ctrl);
-            views_out.insert(*pane_id, view.clone());
-            view.upcast::<gtk4::Widget>()
+            let pid = *pane_id;
+            let view = TerminalView::new(pid, ctrl);
+            views_out.insert(pid, view.clone());
+
+            // Edge drop target on every terminal pane: dragging a tab or split
+            // pane over any edge lights up that half and splits on drop.
+            {
+                let view_motion = view.clone();
+                let view_leave = view.clone();
+                let view_drop = view.clone();
+                let ctrl_drop = Rc::downgrade(ctrl);
+                attach_workspace_drop_target(
+                    &view,
+                    move |x, y| {
+                        let dir = split_edge_for_point(
+                            x,
+                            y,
+                            f64::from(view_motion.width()),
+                            f64::from(view_motion.height()),
+                        );
+                        view_motion.set_drop_preview(Some(dir));
+                    },
+                    move || {
+                        view_leave.set_drop_preview(None);
+                    },
+                    move |payload, x, y| {
+                        let dir = split_edge_for_point(
+                            x,
+                            y,
+                            f64::from(view_drop.width()),
+                            f64::from(view_drop.height()),
+                        );
+                        view_drop.set_drop_preview(None);
+                        let Some(c) = ctrl_drop.upgrade() else {
+                            return false;
+                        };
+                        match payload {
+                            DragPayload::Tab(tid) => c.dock_tab_into_pane(tid, pid, dir),
+                            DragPayload::Pane(src_pid) => c.move_pane_to_pane(src_pid, pid, dir),
+                        }
+                    },
+                );
+            }
+
+            if !in_split {
+                return view.upcast::<gtk4::Widget>();
+            }
+
+            // Slim drag handle bar for split panes so each split pane is named
+            // by its title (never a number) and can be dragged onto split
+            // arrows, terminal edges, the tab strip, or out into a new window.
+            let container = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            container.set_hexpand(true);
+            container.set_vexpand(true);
+
+            let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+            header.add_css_class("pane-drag-bar");
+            let grip = gtk4::Label::new(Some("⠿"));
+            grip.add_css_class("dim-label");
+            let pane_title = truncate_label(&ctrl.workspace.borrow().pane_display_title(pid), 36);
+            let title_label = gtk4::Label::new(Some(&pane_title));
+            title_label.set_xalign(0.0);
+            title_label.set_hexpand(true);
+            title_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            title_label.add_css_class("pane-drag-title");
+            if let Some(headers) = pane_headers_out.as_deref_mut() {
+                headers.insert(pid, title_label.clone());
+            }
+
+            let close_btn = gtk4::Button::with_label("×");
+            close_btn.add_css_class("flat");
+            close_btn.add_css_class("pane-close-btn");
+            close_btn.set_can_focus(false);
+            close_btn.set_tooltip_text(Some(crate::i18n::tr("action_close_pane_title")));
+            let ctrl_close = Rc::downgrade(ctrl);
+            close_btn.connect_clicked(move |_| {
+                if let Some(c) = ctrl_close.upgrade() {
+                    c.close_pane(pid);
+                }
+            });
+
+            header.append(&grip);
+            header.append(&title_label);
+            header.append(&close_btn);
+
+            let focus_click = gtk4::GestureClick::new();
+            focus_click.set_button(gdk::BUTTON_PRIMARY);
+            let ctrl_focus = Rc::downgrade(ctrl);
+            focus_click.connect_pressed(move |_, _, _, _| {
+                if let Some(c) = ctrl_focus.upgrade()
+                    && let Ok((w, _)) = c.workspace.borrow_mut().focus_pane(pid)
+                {
+                    c.sync_ui_window(w);
+                }
+            });
+            header.add_controller(focus_click);
+            attach_pane_drag_source(&header, pid, ctrl);
+
+            container.append(&header);
+            container.append(&view);
+            container.upcast::<gtk4::Widget>()
         }
         SplitNode::Split {
             axis,
@@ -4485,8 +4815,24 @@ pub fn build_split_widget(
             path_first.push(false);
             let mut path_second = path.to_vec();
             path_second.push(true);
-            let child1 = build_split_widget(first, ctrl, views_out, tab_id, &path_first);
-            let child2 = build_split_widget(second, ctrl, views_out, tab_id, &path_second);
+            let child1 = build_split_widget_inner(
+                first,
+                ctrl,
+                views_out,
+                pane_headers_out.as_deref_mut(),
+                tab_id,
+                &path_first,
+                true,
+            );
+            let child2 = build_split_widget_inner(
+                second,
+                ctrl,
+                views_out,
+                pane_headers_out,
+                tab_id,
+                &path_second,
+                true,
+            );
             paned.set_start_child(Some(&child1));
             paned.set_end_child(Some(&child2));
             paned.set_resize_start_child(true);

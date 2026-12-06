@@ -26,8 +26,37 @@ impl fmt::Display for PaneId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SplitAxis {
-    Horizontal, // left | right (SplitRight)
-    Vertical,   // top / bottom (SplitDown)
+    Horizontal, // left | right (SplitRight / SplitLeft)
+    Vertical,   // top / bottom (SplitDown / SplitUp)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SplitDirection {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl SplitDirection {
+    pub fn axis(self) -> SplitAxis {
+        match self {
+            SplitDirection::Left | SplitDirection::Right => SplitAxis::Horizontal,
+            SplitDirection::Up | SplitDirection::Down => SplitAxis::Vertical,
+        }
+    }
+
+    pub fn insert_first(self) -> bool {
+        matches!(self, SplitDirection::Left | SplitDirection::Up)
+    }
+
+    pub fn from_axis(axis: SplitAxis) -> Self {
+        match axis {
+            SplitAxis::Horizontal => SplitDirection::Right,
+            SplitAxis::Vertical => SplitDirection::Down,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -135,21 +164,51 @@ impl SplitNode {
     }
 
     pub fn split_leaf(&mut self, target: PaneId, axis: SplitAxis, new_pane: PaneId) -> bool {
+        self.split_leaf_in_direction(target, SplitDirection::from_axis(axis), new_pane)
+    }
+
+    pub fn split_leaf_in_direction(
+        &mut self,
+        target: PaneId,
+        dir: SplitDirection,
+        new_pane: PaneId,
+    ) -> bool {
+        self.insert_subtree_at_leaf(target, dir, SplitNode::Leaf(new_pane))
+    }
+
+    /// Replaces `target` leaf with a 50/50 split combining `target` and
+    /// `subtree` on the side named by `dir`.
+    pub fn insert_subtree_at_leaf(
+        &mut self,
+        target: PaneId,
+        dir: SplitDirection,
+        subtree: SplitNode,
+    ) -> bool {
         match self {
             SplitNode::Leaf(id) if *id == target => {
-                let old = *id;
+                let old = SplitNode::Leaf(*id);
+                let (first, second) = if dir.insert_first() {
+                    (subtree, old)
+                } else {
+                    (old, subtree)
+                };
                 *self = SplitNode::Split {
-                    axis,
+                    axis: dir.axis(),
                     ratio: 0.5,
-                    first: Box::new(SplitNode::Leaf(old)),
-                    second: Box::new(SplitNode::Leaf(new_pane)),
+                    first: Box::new(first),
+                    second: Box::new(second),
                 };
                 true
             }
             SplitNode::Leaf(_) => false,
             SplitNode::Split { first, second, .. } => {
-                first.split_leaf(target, axis, new_pane)
-                    || second.split_leaf(target, axis, new_pane)
+                if first.contains(target) {
+                    first.insert_subtree_at_leaf(target, dir, subtree)
+                } else if second.contains(target) {
+                    second.insert_subtree_at_leaf(target, dir, subtree)
+                } else {
+                    false
+                }
             }
         }
     }
@@ -548,18 +607,54 @@ impl Workspace {
         new_pane_id: PaneId,
         engine: PaneEngine,
     ) -> Result<(WindowId, TabId), TopologyError> {
+        self.split_pane_in_direction_with(
+            target,
+            SplitDirection::from_axis(axis),
+            new_pane_id,
+            engine,
+        )
+    }
+
+    pub fn split_pane_in_direction_with(
+        &mut self,
+        target: PaneId,
+        dir: SplitDirection,
+        new_pane_id: PaneId,
+        engine: PaneEngine,
+    ) -> Result<(WindowId, TabId), TopologyError> {
         let Some((win_id, tab_id)) = self.locate_pane(target) else {
             return Err(TopologyError::PaneNotFound(target));
         };
         self.panes.insert(new_pane_id, engine);
         let win = self.window_mut(win_id).unwrap();
         let tab = win.tabs.iter_mut().find(|t| t.id == tab_id).unwrap();
-        let ok = tab.root.split_leaf(target, axis, new_pane_id);
+        let ok = tab.root.split_leaf_in_direction(target, dir, new_pane_id);
         debug_assert!(ok);
         tab.active_pane = new_pane_id;
         win.active_tab = tab_id;
         self.active_window = Some(win_id);
         Ok((win_id, tab_id))
+    }
+
+    /// Human-readable display title for a pane (mux session name if attached,
+    /// otherwise the terminal title, falling back to `"shell"`). Never returns
+    /// a raw numeric pane id.
+    pub fn pane_display_title(&self, pid: PaneId) -> String {
+        let Some(eng) = self.pane(pid) else {
+            return String::from("shell");
+        };
+        if let Some(session) = eng.mux_session() {
+            let name = session.name.trim();
+            if !name.is_empty() {
+                return name.to_owned();
+            }
+        }
+        let title = eng.title().trim();
+        if !title.is_empty() {
+            title.to_owned()
+        } else {
+            String::from("shell")
+        }
     }
 
     /// Detaches `pane_id` into a new top-level `WindowModel` without touching its `PaneEngine`/PTY.
@@ -643,6 +738,156 @@ impl Workspace {
         dst_win.active_tab = dst_tab_id;
         self.active_window = Some(dst_win_id);
         Ok(dst_win_id)
+    }
+
+    /// Moves `pane_id` from any split, tab, or window to split alongside
+    /// `target_pane` in `dir`, preserving all running PTYs. Returns
+    /// `(src_win_id, dst_win_id)`.
+    pub fn move_pane_to_pane(
+        &mut self,
+        pane_id: PaneId,
+        target_pane: PaneId,
+        dir: SplitDirection,
+    ) -> Result<(WindowId, WindowId), TopologyError> {
+        let Some((src_win_id, src_tab_id)) = self.locate_pane(pane_id) else {
+            return Err(TopologyError::PaneNotFound(pane_id));
+        };
+        let Some((dst_win_id, dst_tab_id)) = self.locate_pane(target_pane) else {
+            return Err(TopologyError::PaneNotFound(target_pane));
+        };
+        if pane_id == target_pane {
+            return Err(TopologyError::SameTabMove(pane_id, dst_tab_id));
+        }
+        if self.window(dst_win_id).is_some_and(|w| w.quick) && src_win_id != dst_win_id {
+            return Err(TopologyError::WindowNotFound(dst_win_id));
+        }
+        if self.window(src_win_id).is_some_and(|w| w.quick)
+            && src_win_id != dst_win_id
+            && self
+                .window(src_win_id)
+                .is_some_and(|w| w.tabs.len() == 1 && w.tabs[0].root == SplitNode::Leaf(pane_id))
+        {
+            return Err(TopologyError::AlreadyStandaloneWindow(pane_id));
+        }
+
+        self.unlink_pane_from_tree(src_win_id, src_tab_id, pane_id);
+
+        let dst_win = self.window_mut(dst_win_id).unwrap();
+        let dst_tab = dst_win
+            .tabs
+            .iter_mut()
+            .find(|t| t.id == dst_tab_id)
+            .unwrap();
+        let ok = dst_tab
+            .root
+            .split_leaf_in_direction(target_pane, dir, pane_id);
+        debug_assert!(ok);
+        dst_tab.active_pane = pane_id;
+        dst_win.active_tab = dst_tab_id;
+        self.active_window = Some(dst_win_id);
+        Ok((src_win_id, dst_win_id))
+    }
+
+    /// Promotes a single split pane into its own tab inside `dst_win_id` at
+    /// `dst_index` (`None` appends at the end), without restarting its shell.
+    pub fn move_pane_to_new_tab(
+        &mut self,
+        pane_id: PaneId,
+        dst_win_id: WindowId,
+        dst_index: Option<usize>,
+    ) -> Result<WindowId, TopologyError> {
+        let Some((src_win_id, src_tab_id)) = self.locate_pane(pane_id) else {
+            return Err(TopologyError::PaneNotFound(pane_id));
+        };
+        let Some(dst_is_quick) = self.window(dst_win_id).map(|w| w.quick) else {
+            return Err(TopologyError::WindowNotFound(dst_win_id));
+        };
+        if dst_is_quick {
+            return Err(TopologyError::WindowNotFound(dst_win_id));
+        }
+        let is_sole_in_src_tab = self
+            .window(src_win_id)
+            .and_then(|w| w.tabs.iter().find(|t| t.id == src_tab_id))
+            .is_some_and(|t| t.root == SplitNode::Leaf(pane_id));
+        if is_sole_in_src_tab {
+            return self.move_tab_to_window(src_tab_id, dst_win_id, dst_index);
+        }
+
+        self.unlink_pane_from_tree(src_win_id, src_tab_id, pane_id);
+        let new_tab_id = self.alloc_tab_id();
+        let dst_win = self
+            .window_mut(dst_win_id)
+            .expect("dst_win_id verified above");
+        let insert_at = dst_index.map_or(dst_win.tabs.len(), |i| i.min(dst_win.tabs.len()));
+        dst_win.tabs.insert(
+            insert_at,
+            TabModel {
+                id: new_tab_id,
+                root: SplitNode::Leaf(pane_id),
+                active_pane: pane_id,
+            },
+        );
+        dst_win.active_tab = new_tab_id;
+        self.active_window = Some(dst_win_id);
+        Ok(src_win_id)
+    }
+
+    /// Docks `src_tab_id`'s entire split tree onto `dir` side of `target_pane`
+    /// without restarting any shells, removing the source tab (and empty source
+    /// window if it was the last tab). Returns `(src_win_id, dst_win_id)`.
+    pub fn dock_tab_into_pane(
+        &mut self,
+        src_tab_id: TabId,
+        target_pane: PaneId,
+        dir: SplitDirection,
+    ) -> Result<(WindowId, WindowId), TopologyError> {
+        let Some((src_win_idx, src_tab_pos)) =
+            self.windows.iter().enumerate().find_map(|(wi, w)| {
+                w.tabs
+                    .iter()
+                    .position(|t| t.id == src_tab_id)
+                    .map(|ti| (wi, ti))
+            })
+        else {
+            return Err(TopologyError::TabNotFound(src_tab_id));
+        };
+        let Some((dst_win_id, dst_tab_id)) = self.locate_pane(target_pane) else {
+            return Err(TopologyError::PaneNotFound(target_pane));
+        };
+        if src_tab_id == dst_tab_id {
+            return Err(TopologyError::SameTabMove(target_pane, dst_tab_id));
+        }
+        if self.window(dst_win_id).is_some_and(|w| w.quick) {
+            return Err(TopologyError::WindowNotFound(dst_win_id));
+        }
+        let src_win_id = self.windows[src_win_idx].id;
+        if self.windows[src_win_idx].quick && self.windows[src_win_idx].tabs.len() == 1 {
+            let pid = self.windows[src_win_idx].tabs[0].active_pane;
+            return Err(TopologyError::AlreadyStandaloneWindow(pid));
+        }
+
+        let moved_tab = self.windows[src_win_idx].tabs.remove(src_tab_pos);
+        if self.windows[src_win_idx].tabs.is_empty() {
+            self.windows.remove(src_win_idx);
+        } else if self.windows[src_win_idx].active_tab == src_tab_id {
+            let next_idx = src_tab_pos.min(self.windows[src_win_idx].tabs.len() - 1);
+            self.windows[src_win_idx].active_tab = self.windows[src_win_idx].tabs[next_idx].id;
+        }
+
+        let dst_win = self.window_mut(dst_win_id).unwrap();
+        let dst_tab = dst_win
+            .tabs
+            .iter_mut()
+            .find(|t| t.id == dst_tab_id)
+            .unwrap();
+        let ok = dst_tab
+            .root
+            .insert_subtree_at_leaf(target_pane, dir, moved_tab.root);
+        debug_assert!(ok);
+        dst_tab.active_pane = moved_tab.active_pane;
+        dst_win.active_tab = dst_tab_id;
+        self.active_window = Some(dst_win_id);
+        Ok((src_win_id, dst_win_id))
     }
 
     /// Writes a divider ratio back to the tree, so a user drag survives widget
@@ -1392,5 +1637,126 @@ mod tests {
                 .leaves(),
             expected
         );
+    }
+
+    #[test]
+    fn split_pane_in_direction_places_left_and_up_before_target() {
+        let mut ws = Workspace::new();
+        let p1 = ws.reserve_pane_id();
+        let (w, _t) = ws.insert_window_with_pane(p1, PaneEngine::new_headless(20, 5), true);
+
+        let p_left = ws.reserve_pane_id();
+        ws.split_pane_in_direction_with(
+            p1,
+            SplitDirection::Left,
+            p_left,
+            PaneEngine::new_headless(20, 5),
+        )
+        .unwrap();
+        let root = &ws.window(w).unwrap().active_tab_ref().unwrap().root;
+        assert_eq!(
+            root,
+            &SplitNode::Split {
+                axis: SplitAxis::Horizontal,
+                ratio: 0.5,
+                first: Box::new(SplitNode::Leaf(p_left)),
+                second: Box::new(SplitNode::Leaf(p1)),
+            }
+        );
+
+        let p_up = ws.reserve_pane_id();
+        ws.split_pane_in_direction_with(
+            p1,
+            SplitDirection::Up,
+            p_up,
+            PaneEngine::new_headless(20, 5),
+        )
+        .unwrap();
+        let leaves = ws
+            .window(w)
+            .unwrap()
+            .active_tab_ref()
+            .unwrap()
+            .root
+            .leaves();
+        assert_eq!(leaves, vec![p_left, p_up, p1]);
+    }
+
+    #[test]
+    fn move_pane_to_pane_and_dock_tab_into_pane_support_all_four_edges() {
+        let mut ws = Workspace::new();
+        let p1 = ws.reserve_pane_id();
+        let (w1, t1) = ws.insert_window_with_pane(p1, PaneEngine::new_headless(20, 5), true);
+        let p2 = ws.reserve_pane_id();
+        let t2 = ws
+            .insert_tab_with_pane(w1, p2, PaneEngine::new_headless(20, 5))
+            .unwrap();
+
+        // Docking tab `t2` to the Left of `p1` puts `p2` first and removes `t2`.
+        let (src_w, dst_w) = ws.dock_tab_into_pane(t2, p1, SplitDirection::Left).unwrap();
+        assert_eq!((src_w, dst_w), (w1, w1));
+        assert_eq!(ws.window(w1).unwrap().tabs.len(), 1);
+        assert_eq!(
+            ws.window(w1).unwrap().tabs[0].root.leaves(),
+            vec![p2, p1],
+            "Left dock places dragged tab before target pane"
+        );
+
+        // Moving `p2` from Left to Down of `p1` within the same tab flips axis and order.
+        let (src_w2, dst_w2) = ws.move_pane_to_pane(p2, p1, SplitDirection::Down).unwrap();
+        assert_eq!((src_w2, dst_w2), (w1, w1));
+        assert_eq!(
+            ws.window(w1).unwrap().tabs[0].root,
+            SplitNode::Split {
+                axis: SplitAxis::Vertical,
+                ratio: 0.5,
+                first: Box::new(SplitNode::Leaf(p1)),
+                second: Box::new(SplitNode::Leaf(p2)),
+            }
+        );
+
+        // Promoting `p2` back out to a new tab leaves `t1` with `p1` and creates a second tab.
+        let src_w3 = ws.move_pane_to_new_tab(p2, w1, None).unwrap();
+        assert_eq!(src_w3, w1);
+        assert_eq!(ws.window(w1).unwrap().tabs.len(), 2);
+        assert_eq!(ws.window(w1).unwrap().tabs[0].id, t1);
+        assert_eq!(ws.window(w1).unwrap().tabs[0].root, SplitNode::Leaf(p1));
+        assert_eq!(ws.window(w1).unwrap().tabs[1].root, SplitNode::Leaf(p2));
+
+        // Docking the sole tab of a second window closes the emptied source window.
+        let p3 = ws.reserve_pane_id();
+        let (w2, t3) = ws.insert_window_with_pane(p3, PaneEngine::new_headless(20, 5), true);
+        let (src_w4, dst_w4) = ws.dock_tab_into_pane(t3, p1, SplitDirection::Up).unwrap();
+        assert_eq!((src_w4, dst_w4), (w2, w1));
+        assert!(ws.window(w2).is_none(), "emptied source window must close");
+        assert_eq!(
+            ws.window(w1).unwrap().tabs[0].root,
+            SplitNode::Split {
+                axis: SplitAxis::Vertical,
+                ratio: 0.5,
+                first: Box::new(SplitNode::Leaf(p3)),
+                second: Box::new(SplitNode::Leaf(p1)),
+            }
+        );
+    }
+
+    #[test]
+    fn pane_display_title_uses_mux_name_then_title_never_number() {
+        let mut ws = Workspace::new();
+        let p1 = ws.reserve_pane_id();
+        let mut eng = PaneEngine::new_headless(20, 5);
+        eng.advance_bytes(b"\x1b]2;deploy-prod\x07");
+        ws.insert_window_with_pane(p1, eng, true);
+        assert_eq!(ws.pane_display_title(p1), "deploy-prod");
+
+        ws.pane_mut(p1)
+            .unwrap()
+            .set_mux_session(Some(crate::mux::MuxSessionRef {
+                kind: crate::mux::MuxKind::Tmux,
+                name: String::from("ops-shell"),
+                host: None,
+            }));
+        assert_eq!(ws.pane_display_title(p1), "ops-shell");
+        assert_eq!(ws.pane_display_title(PaneId(999)), "shell");
     }
 }

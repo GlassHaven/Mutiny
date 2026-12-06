@@ -36,6 +36,8 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ("search", "Ctrl+Shift+F", "Edit"),
     ("jump-prev-prompt", "Ctrl+Shift+Up", "Edit"),
     ("jump-next-prompt", "Ctrl+Shift+Down", "Edit"),
+    ("split-left", "", "Pane"),
+    ("split-up", "", "Pane"),
     ("split-right", "Ctrl+Shift+R", "Pane"),
     ("split-down", "Ctrl+Shift+E", "Pane"),
     ("detach-split", "Ctrl+Shift+D", "Pane"),

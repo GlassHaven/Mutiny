@@ -116,6 +116,8 @@ pub fn local_hostname() -> String {
 pub enum SessionMode {
     Window,
     Tab,
+    SplitLeft,
+    SplitUp,
     SplitRight,
     SplitDown,
 }
@@ -125,6 +127,8 @@ impl SessionMode {
         match text {
             "window" => Some(Self::Window),
             "tab" => Some(Self::Tab),
+            "split-left" => Some(Self::SplitLeft),
+            "split-up" => Some(Self::SplitUp),
             "split-right" => Some(Self::SplitRight),
             "split-down" => Some(Self::SplitDown),
             _ => None,

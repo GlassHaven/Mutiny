@@ -43,7 +43,9 @@ use crate::peers::{
     unix_now_secs,
 };
 use crate::session::{self, SessionState};
-use crate::topology::{PaneId, SplitAxis, TabId, TopologyError, WindowId, Workspace};
+use crate::topology::{
+    PaneId, SplitAxis, SplitDirection, TabId, TopologyError, WindowId, Workspace,
+};
 use crate::ui::window::MutinyWindow;
 
 const MAX_AUDIT_ENTRIES: usize = 256;
@@ -2138,16 +2140,69 @@ impl AppController {
         }
     }
 
+    /// Redacted human-readable consent detail that names target panes by their
+    /// display title rather than numeric `PaneId`. Never includes raw input
+    /// payloads or secrets.
+    fn human_consent_detail(&self, req: &IpcRequest) -> String {
+        let pane_label = |pane: Option<PaneId>| -> String {
+            let ws = self.workspace.borrow();
+            let pid = pane.or_else(|| ws.active_pane_id());
+            let title = pid
+                .map(|p| ws.pane_display_title(p))
+                .unwrap_or_else(|| String::from("shell"));
+            mux::sanitize_text(&title, 32)
+        };
+        match req {
+            IpcRequest::SendText { pane, text } => {
+                format!("pane='{}' bytes={}", pane_label(*pane), text.len())
+            }
+            IpcRequest::SendInput {
+                pane, text, keys, ..
+            } => {
+                let bytes = text.as_ref().map_or(0, String::len);
+                format!(
+                    "pane='{}' bytes={} keys={}",
+                    pane_label(*pane),
+                    bytes,
+                    keys.len()
+                )
+            }
+            IpcRequest::SendToAgent { pane, message, .. } => {
+                format!("pane='{}' turn_bytes={}", pane_label(*pane), message.len())
+            }
+            IpcRequest::PresentNotice { pane, message } => {
+                let preview = message.as_deref().unwrap_or("<clear>");
+                format!("pane='{}' notice={preview:?}", pane_label(*pane))
+            }
+            IpcRequest::ClosePane { pane } => format!("pane='{}'", pane_label(*pane)),
+            IpcRequest::Split {
+                pane,
+                axis,
+                direction,
+                ..
+            } => {
+                let dir = direction.unwrap_or_else(|| SplitDirection::from_axis(*axis));
+                format!("pane='{}' dir={dir:?}", pane_label(*pane))
+            }
+            IpcRequest::DetachSplit { pane } => format!("pane='{}'", pane_label(*pane)),
+            IpcRequest::MovePane { pane, .. } => format!("pane='{}'", pane_label(Some(*pane))),
+            IpcRequest::Focus { pane } => format!("pane='{}'", pane_label(Some(*pane))),
+            IpcRequest::HandoffToPeer { pane, .. } => format!("pane='{}'", pane_label(*pane)),
+            _ => req.redacted_summary(),
+        }
+    }
+
     pub fn pending_consent_prompt(
         &self,
     ) -> Option<(u64, String, String, String, crate::action::ConsentTier)> {
         let guard = self.pending_consents.borrow();
         let front = guard.front()?;
+        let detail = self.human_consent_detail(&front.request);
         Some((
             front.id,
             front.client.clone(),
             front.request.verb_name().to_owned(),
-            front.request.redacted_summary(),
+            detail,
             front.request.consent_tier(),
         ))
     }
@@ -2203,7 +2258,7 @@ impl AppController {
                 crate::action::ConsentTier::Act => "Act",
                 crate::action::ConsentTier::Observe => "Observe",
             };
-            let detail = mux::sanitize_text(&item.request.redacted_summary(), 96);
+            let detail = mux::sanitize_text(&self.human_consent_detail(&item.request), 96);
             let reason = if detail.is_empty() {
                 format!("[{tier_tag}] Peer '{caller_slug}' requests {verb}. Approve?")
             } else {
@@ -2670,8 +2725,9 @@ impl AppController {
                 eng.set_agent_notice(Some(notice));
             }
             self.refresh_all_window_chromes();
+            let pane_title = self.workspace.borrow().pane_display_title(pid);
             return Err(format!(
-                "pane {pid} is a bare non-mux shell; attach it to a tmux or zellij session (open-session / new-session) for live handoff to Haven"
+                "'{pane_title}' is a bare non-mux shell; attach it to a tmux or zellij session (open-session / new-session) for live handoff to Haven"
             ));
         };
 
@@ -3020,8 +3076,18 @@ impl AppController {
             return match mode {
                 mux::SessionMode::Window => self.create_window(cwd),
                 mux::SessionMode::Tab => self.create_tab(window, cwd),
-                mux::SessionMode::SplitRight => self.split_pane(None, SplitAxis::Horizontal, cwd),
-                mux::SessionMode::SplitDown => self.split_pane(None, SplitAxis::Vertical, cwd),
+                mux::SessionMode::SplitLeft => {
+                    self.split_pane_in_direction(None, SplitDirection::Left, cwd)
+                }
+                mux::SessionMode::SplitUp => {
+                    self.split_pane_in_direction(None, SplitDirection::Up, cwd)
+                }
+                mux::SessionMode::SplitRight => {
+                    self.split_pane_in_direction(None, SplitDirection::Right, cwd)
+                }
+                mux::SessionMode::SplitDown => {
+                    self.split_pane_in_direction(None, SplitDirection::Down, cwd)
+                }
             };
         };
         let name = match name {
@@ -3446,12 +3512,30 @@ impl AppController {
         let ids = match mode {
             mux::SessionMode::Window => self.create_window_with_command(cwd, Some(command))?,
             mux::SessionMode::Tab => self.create_tab_with_command(window, cwd, Some(command))?,
-            mux::SessionMode::SplitRight => {
-                self.split_pane_with_command(pane, SplitAxis::Horizontal, cwd, Some(command))?
-            }
-            mux::SessionMode::SplitDown => {
-                self.split_pane_with_command(pane, SplitAxis::Vertical, cwd, Some(command))?
-            }
+            mux::SessionMode::SplitLeft => self.split_pane_in_direction_with_command(
+                pane,
+                SplitDirection::Left,
+                cwd,
+                Some(command),
+            )?,
+            mux::SessionMode::SplitUp => self.split_pane_in_direction_with_command(
+                pane,
+                SplitDirection::Up,
+                cwd,
+                Some(command),
+            )?,
+            mux::SessionMode::SplitRight => self.split_pane_in_direction_with_command(
+                pane,
+                SplitDirection::Right,
+                cwd,
+                Some(command),
+            )?,
+            mux::SessionMode::SplitDown => self.split_pane_in_direction_with_command(
+                pane,
+                SplitDirection::Down,
+                cwd,
+                Some(command),
+            )?,
         };
         if let Some(engine) = self.workspace.borrow_mut().pane_mut(ids.2) {
             engine.set_mux_session(Some(mux::MuxSessionRef {
@@ -4074,7 +4158,16 @@ impl AppController {
         axis: SplitAxis,
         cwd: Option<PathBuf>,
     ) -> io::Result<(WindowId, TabId, PaneId)> {
-        self.split_pane_with_command(target_pane, axis, cwd, None)
+        self.split_pane_in_direction(target_pane, SplitDirection::from_axis(axis), cwd)
+    }
+
+    pub fn split_pane_in_direction(
+        self: &Rc<Self>,
+        target_pane: Option<PaneId>,
+        dir: SplitDirection,
+        cwd: Option<PathBuf>,
+    ) -> io::Result<(WindowId, TabId, PaneId)> {
+        self.split_pane_in_direction_with_command(target_pane, dir, cwd, None)
     }
 
     /// New split whose pane runs `command` instead of a login shell.
@@ -4082,6 +4175,21 @@ impl AppController {
         self: &Rc<Self>,
         target_pane: Option<PaneId>,
         axis: SplitAxis,
+        cwd: Option<PathBuf>,
+        command: Option<(String, Vec<String>)>,
+    ) -> io::Result<(WindowId, TabId, PaneId)> {
+        self.split_pane_in_direction_with_command(
+            target_pane,
+            SplitDirection::from_axis(axis),
+            cwd,
+            command,
+        )
+    }
+
+    pub fn split_pane_in_direction_with_command(
+        self: &Rc<Self>,
+        target_pane: Option<PaneId>,
+        dir: SplitDirection,
         cwd: Option<PathBuf>,
         command: Option<(String, Vec<String>)>,
     ) -> io::Result<(WindowId, TabId, PaneId)> {
@@ -4094,7 +4202,7 @@ impl AppController {
         let (win_id, tab_id) = self
             .workspace
             .borrow_mut()
-            .split_pane_with(anchor, axis, new_pane, engine)
+            .split_pane_in_direction_with(anchor, dir, new_pane, engine)
             .map_err(|e| io::Error::new(io::ErrorKind::NotFound, e.to_string()))?;
         self.sync_ui_window(win_id);
         Ok((win_id, tab_id, new_pane))
@@ -4189,6 +4297,123 @@ impl AppController {
             ui_win.present();
         }
         true
+    }
+
+    /// Moves a single split pane into its own tab inside `dst_win_id` at
+    /// `dst_index` (`None` appends), reconciling any emptied source window.
+    pub fn move_pane_to_new_tab(
+        self: &Rc<Self>,
+        pane_id: PaneId,
+        dst_win_id: WindowId,
+        dst_index: Option<usize>,
+    ) -> bool {
+        let Ok(src_win_id) = self
+            .workspace
+            .borrow_mut()
+            .move_pane_to_new_tab(pane_id, dst_win_id, dst_index)
+        else {
+            return false;
+        };
+        if src_win_id != dst_win_id {
+            self.reconcile_or_close_ui_window(src_win_id);
+        }
+        self.sync_ui_window(dst_win_id);
+        if src_win_id != dst_win_id
+            && let Some(ui_win) = self.ui_windows.borrow().get(&dst_win_id).cloned()
+        {
+            ui_win.present();
+        }
+        true
+    }
+
+    /// Docks a running pane onto `dir` side of `target_pane` (same tab, another
+    /// tab, or another window) without restarting any shell.
+    pub fn move_pane_to_pane(
+        self: &Rc<Self>,
+        pane_id: PaneId,
+        target_pane: PaneId,
+        dir: SplitDirection,
+    ) -> bool {
+        let Ok((src_win_id, dst_win_id)) =
+            self.workspace
+                .borrow_mut()
+                .move_pane_to_pane(pane_id, target_pane, dir)
+        else {
+            return false;
+        };
+        if src_win_id != dst_win_id {
+            self.reconcile_or_close_ui_window(src_win_id);
+        }
+        self.sync_ui_window(dst_win_id);
+        if src_win_id != dst_win_id
+            && let Some(ui_win) = self.ui_windows.borrow().get(&dst_win_id).cloned()
+        {
+            ui_win.present();
+        }
+        true
+    }
+
+    /// Docks a running pane onto `dir` side of `dst_win_id`'s active pane.
+    pub fn move_pane_to_window_active_pane(
+        self: &Rc<Self>,
+        pane_id: PaneId,
+        dst_win_id: WindowId,
+        dir: SplitDirection,
+    ) -> bool {
+        let Some(target_pane) = self
+            .workspace
+            .borrow()
+            .window(dst_win_id)
+            .and_then(|w| w.active_pane())
+        else {
+            return false;
+        };
+        self.move_pane_to_pane(pane_id, target_pane, dir)
+    }
+
+    /// Docks an entire dragged tab (single pane or split tree) onto `dir` side
+    /// of `target_pane`, reconciling any emptied source window.
+    pub fn dock_tab_into_pane(
+        self: &Rc<Self>,
+        tab_id: TabId,
+        target_pane: PaneId,
+        dir: SplitDirection,
+    ) -> bool {
+        let Ok((src_win_id, dst_win_id)) =
+            self.workspace
+                .borrow_mut()
+                .dock_tab_into_pane(tab_id, target_pane, dir)
+        else {
+            return false;
+        };
+        if src_win_id != dst_win_id {
+            self.reconcile_or_close_ui_window(src_win_id);
+        }
+        self.sync_ui_window(dst_win_id);
+        if src_win_id != dst_win_id
+            && let Some(ui_win) = self.ui_windows.borrow().get(&dst_win_id).cloned()
+        {
+            ui_win.present();
+        }
+        true
+    }
+
+    /// Docks an entire dragged tab onto `dir` side of `dst_win_id`'s active pane.
+    pub fn dock_tab_into_window_active_pane(
+        self: &Rc<Self>,
+        tab_id: TabId,
+        dst_win_id: WindowId,
+        dir: SplitDirection,
+    ) -> bool {
+        let Some(target_pane) = self
+            .workspace
+            .borrow()
+            .window(dst_win_id)
+            .and_then(|w| w.active_pane())
+        else {
+            return false;
+        };
+        self.dock_tab_into_pane(tab_id, target_pane, dir)
     }
 
     /// Tears an entire tab out of a multi-tab window into a new top-level window
@@ -4411,11 +4636,17 @@ impl AppController {
                     self.close_pane(pid);
                 }
             }
+            ActionId::SplitLeft => {
+                let _ = self.split_pane_in_direction(active_pane, SplitDirection::Left, None);
+            }
+            ActionId::SplitUp => {
+                let _ = self.split_pane_in_direction(active_pane, SplitDirection::Up, None);
+            }
             ActionId::SplitRight => {
-                let _ = self.split_pane(active_pane, SplitAxis::Horizontal, None);
+                let _ = self.split_pane_in_direction(active_pane, SplitDirection::Right, None);
             }
             ActionId::SplitDown => {
-                let _ = self.split_pane(active_pane, SplitAxis::Vertical, None);
+                let _ = self.split_pane_in_direction(active_pane, SplitDirection::Down, None);
             }
             ActionId::DetachSplit => {
                 let _ = self.detach_split(active_pane);
@@ -4805,9 +5036,9 @@ impl AppController {
                                     NotificationPriority::High,
                                 )
                             };
-                            // Strictly session/tab/pane label + elapsed duration;
+                            // Strictly session/tab/pane title + elapsed duration;
                             // NEVER include `record.output` or any scrollback text.
-                            let body = format!("{label} · pane {} · {secs}s", pid.0);
+                            let body = format!("{label} · {secs}s");
                             self.dispatch_outbound_notification(&OutboundNotification {
                                 title,
                                 body,
@@ -5653,10 +5884,18 @@ impl AppController {
                 Ok((w, t, p)) => Some(ids_ok(Some(w), Some(t), Some(p))),
                 Err(e) => Some(IpcResponse::err(e.to_string())),
             },
-            IpcRequest::Split { pane, axis, cwd } => match self.split_pane(pane, axis, cwd) {
-                Ok((w, t, p)) => Some(ids_ok(Some(w), Some(t), Some(p))),
-                Err(e) => Some(IpcResponse::err(e.to_string())),
-            },
+            IpcRequest::Split {
+                pane,
+                axis,
+                direction,
+                cwd,
+            } => {
+                let dir = direction.unwrap_or_else(|| SplitDirection::from_axis(axis));
+                match self.split_pane_in_direction(pane, dir, cwd) {
+                    Ok((w, t, p)) => Some(ids_ok(Some(w), Some(t), Some(p))),
+                    Err(e) => Some(IpcResponse::err(e.to_string())),
+                }
+            }
             IpcRequest::Focus { pane } => {
                 let res = self.workspace.borrow_mut().focus_pane(pane);
                 match res {
@@ -5852,8 +6091,9 @@ impl AppController {
                     // this notice; local operator / stdio MCP notices mirror via
                     // CompositeNotifier.
                     if !self.dispatch_peer.get().is_token_peer() {
+                        let pane_title = self.workspace.borrow().pane_display_title(pid);
                         self.dispatch_outbound_notification(&OutboundNotification {
-                            title: format!("Notice on pane {}", pid.0),
+                            title: format!("Notice on {pane_title}"),
                             body: msg,
                             priority: NotificationPriority::Default,
                         });
@@ -7357,5 +7597,30 @@ mod policy_expiry_tests {
         assert!(!wsl_distro_list_non_empty(&utf16_blank));
         assert!(!wsl_distro_list_non_empty(b""));
         assert!(wsl_distro_list_non_empty(b"Debian\n"));
+    }
+
+    #[test]
+    fn human_consent_detail_names_pane_by_title_not_number() {
+        let (ctrl, dir) = controller("consent-title");
+        let pid = ctrl.workspace.borrow_mut().reserve_pane_id();
+        let mut eng = PaneEngine::new_headless(20, 5);
+        eng.advance_bytes(b"\x1b]2;prod-deploy\x07");
+        ctrl.workspace
+            .borrow_mut()
+            .insert_window_with_pane(pid, eng, true);
+
+        let detail = ctrl.human_consent_detail(&IpcRequest::SendText {
+            pane: Some(pid),
+            text: String::from("secret"),
+        });
+        assert!(
+            detail.contains("prod-deploy") && detail.contains("bytes=6"),
+            "unexpected consent detail: {detail}"
+        );
+        assert!(
+            !detail.contains("PaneId") && !detail.contains("secret"),
+            "must never expose raw PaneId or input bytes: {detail}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

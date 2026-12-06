@@ -155,6 +155,7 @@ fn live_pty_split_osc133_wait_and_detach_over_unix_socket() {
         &IpcRequest::Split {
             pane: Some(p1),
             axis: SplitAxis::Horizontal,
+            direction: None,
             cwd: None,
         },
         Duration::from_secs(3),

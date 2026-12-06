@@ -10,7 +10,7 @@ use crate::ipc::{
     CallerMeta, ConsentMode, IPC_PROTOCOL_VERSION, IpcEnvelope, IpcRequest, IpcResponse,
     send_envelope,
 };
-use crate::topology::{PaneId, SplitAxis, TabId, WindowId};
+use crate::topology::{PaneId, SplitAxis, SplitDirection, TabId, WindowId};
 
 const DEFAULT_PROTOCOL_VERSION: &str = "2024-11-05";
 /// MCP revisions this bridge implements. `initialize` negotiates against this
@@ -316,9 +316,14 @@ impl McpBridge {
             for win in ws.windows {
                 for tab in win.tabs {
                     for pane in tab.panes {
+                        let label = if pane.title.trim().is_empty() {
+                            "shell"
+                        } else {
+                            pane.title.as_str()
+                        };
                         resources.push(json!({
                             "uri": format!("ui://mutiny/pane/{}/snapshot", pane.id.0),
-                            "name": format!("Pane {} ({})", pane.id.0, pane.title),
+                            "name": label,
                             "description": "Structured terminal screen, cursor, modes, and OSC metadata",
                             "mimeType": "application/json"
                         }));
@@ -541,14 +546,28 @@ impl McpBridge {
                         window: opt_win("window"),
                         cwd: opt_cwd(),
                     },
+                    "split-left" => IpcRequest::Split {
+                        pane: opt_pane("pane"),
+                        axis: SplitAxis::Horizontal,
+                        direction: Some(SplitDirection::Left),
+                        cwd: opt_cwd(),
+                    },
+                    "split-up" => IpcRequest::Split {
+                        pane: opt_pane("pane"),
+                        axis: SplitAxis::Vertical,
+                        direction: Some(SplitDirection::Up),
+                        cwd: opt_cwd(),
+                    },
                     "split-down" => IpcRequest::Split {
                         pane: opt_pane("pane"),
                         axis: SplitAxis::Vertical,
+                        direction: Some(SplitDirection::Down),
                         cwd: opt_cwd(),
                     },
                     _ => IpcRequest::Split {
                         pane: opt_pane("pane"),
                         axis: SplitAxis::Horizontal,
+                        direction: Some(SplitDirection::Right),
                         cwd: opt_cwd(),
                     },
                 };
@@ -924,7 +943,7 @@ impl McpBridge {
                 let mode = crate::mux::SessionMode::parse(mode_text).ok_or_else(|| {
                     (
                         -32602,
-                        format!("unknown mode {mode_text:?}: window, tab, split-right, split-down"),
+                        format!("unknown mode {mode_text:?}: window, tab, split-left, split-up, split-right, split-down"),
                     )
                 })?;
                 (
@@ -1128,11 +1147,11 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "spawn_pane",
-            "description": "Tier-2 Act: open a window, tab, or split (`window` | `tab` | `split-right` | `split-down`).",
+            "description": "Tier-2 Act: open a window, tab, or split (`window` | `tab` | `split-left` | `split-up` | `split-right` | `split-down`).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "mode": { "type": "string", "enum": ["window", "tab", "split-right", "split-down"] },
+                    "mode": { "type": "string", "enum": ["window", "tab", "split-left", "split-up", "split-right", "split-down"] },
                     "pane": { "type": "integer" },
                     "window": { "type": "integer" },
                     "cwd": { "type": "string" }
@@ -1189,7 +1208,7 @@ pub fn tool_definitions() -> Value {
                 "properties": {
                     "kind": { "type": "string", "enum": ["tmux", "zellij", "none"] },
                     "name": { "type": "string" },
-                    "mode": { "type": "string", "enum": ["window", "tab", "split-right", "split-down"] },
+                    "mode": { "type": "string", "enum": ["window", "tab", "split-left", "split-up", "split-right", "split-down"] },
                     "window": { "type": "integer" }
                 }
             }
@@ -1376,7 +1395,7 @@ pub fn tool_definitions() -> Value {
                     "name": { "type": "string", "description": "Session name, exactly as listed by list_sessions." },
                     "kind": { "type": "string", "enum": ["tmux", "zellij"], "description": "Defaults to tmux." },
                     "host": { "type": "string", "description": "SSH destination. Omit for a local session." },
-                    "mode": { "type": "string", "enum": ["window", "tab", "split-right", "split-down"], "description": "Defaults to tab." },
+                    "mode": { "type": "string", "enum": ["window", "tab", "split-left", "split-up", "split-right", "split-down"], "description": "Defaults to tab." },
                     "window": { "type": "integer" },
                     "pane": { "type": "integer" }
                 }

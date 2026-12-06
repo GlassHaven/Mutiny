@@ -617,9 +617,10 @@ fn osc133_long_command_detector_respects_threshold_focus_priority_and_never_leak
         assert_eq!(got[0].title, "Command finished (exit 0)");
         assert_eq!(got[0].priority, "default");
         assert!(!got[0].ongoing);
+        let pane_title = ctrl.workspace.borrow().pane_display_title(pid);
         assert!(
-            got[0].body.contains(&format!("pane {}", pid.0)),
-            "body should identify pane: {}",
+            got[0].body.contains(&pane_title) && !got[0].body.contains(&format!("pane {}", pid.0)),
+            "body should identify pane by title, never numeric id: {}",
             got[0].body
         );
         assert!(
