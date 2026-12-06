@@ -832,9 +832,63 @@ impl Workspace {
         Ok(src_win_id)
     }
 
+    /// Returns true if `move_pane_to_pane(pane_id, target_pane, _)` would succeed.
+    pub fn can_move_pane_to_pane(&self, pane_id: PaneId, target_pane: PaneId) -> bool {
+        let Some((src_win_id, _)) = self.locate_pane(pane_id) else {
+            return false;
+        };
+        let Some((dst_win_id, _)) = self.locate_pane(target_pane) else {
+            return false;
+        };
+        if pane_id == target_pane {
+            return false;
+        }
+        if self.window(dst_win_id).is_some_and(|w| w.quick) && src_win_id != dst_win_id {
+            return false;
+        }
+        if self.window(src_win_id).is_some_and(|w| w.quick)
+            && src_win_id != dst_win_id
+            && self
+                .window(src_win_id)
+                .is_some_and(|w| w.tabs.len() == 1 && w.tabs[0].root == SplitNode::Leaf(pane_id))
+        {
+            return false;
+        }
+        true
+    }
+
+    /// Returns true if `dock_tab_into_pane(src_tab_id, target_pane, _)` would succeed.
+    pub fn can_dock_tab_into_pane(&self, src_tab_id: TabId, target_pane: PaneId) -> bool {
+        let Some((src_win_idx, _)) = self.windows.iter().enumerate().find_map(|(wi, w)| {
+            w.tabs
+                .iter()
+                .position(|t| t.id == src_tab_id)
+                .map(|ti| (wi, ti))
+        }) else {
+            return false;
+        };
+        let Some((dst_win_id, dst_tab_id)) = self.locate_pane(target_pane) else {
+            return false;
+        };
+        if self.window(dst_win_id).is_some_and(|w| w.quick) {
+            return false;
+        }
+        if self.windows[src_win_idx].quick && self.windows[src_win_idx].tabs.len() == 1 {
+            return false;
+        }
+        if src_tab_id == dst_tab_id && self.windows[src_win_idx].tabs.len() <= 1 {
+            return false;
+        }
+        true
+    }
+
     /// Docks `src_tab_id`'s entire split tree onto `dir` side of `target_pane`
     /// without restarting any shells, removing the source tab (and empty source
-    /// window if it was the last tab). Returns `(src_win_id, dst_win_id)`.
+    /// window if it was the last tab). If `src_tab_id` is already the active
+    /// tab containing `target_pane` and the window has another tab, docks
+    /// `src_tab_id` onto `dir` side of the adjacent sibling tab so dragging the
+    /// active tab onto a split arrow or terminal edge still splits intuitively.
+    /// Returns `(src_win_id, dst_win_id)`.
     pub fn dock_tab_into_pane(
         &mut self,
         src_tab_id: TabId,
@@ -851,11 +905,18 @@ impl Workspace {
         else {
             return Err(TopologyError::TabNotFound(src_tab_id));
         };
-        let Some((dst_win_id, dst_tab_id)) = self.locate_pane(target_pane) else {
+        let Some((dst_win_id, mut dst_tab_id)) = self.locate_pane(target_pane) else {
             return Err(TopologyError::PaneNotFound(target_pane));
         };
+        let mut anchor_pane = target_pane;
         if src_tab_id == dst_tab_id {
-            return Err(TopologyError::SameTabMove(target_pane, dst_tab_id));
+            let win_tabs = &self.windows[src_win_idx].tabs;
+            if win_tabs.len() <= 1 {
+                return Err(TopologyError::SameTabMove(target_pane, dst_tab_id));
+            }
+            let sibling_idx = if src_tab_pos > 0 { src_tab_pos - 1 } else { 1 };
+            dst_tab_id = win_tabs[sibling_idx].id;
+            anchor_pane = win_tabs[sibling_idx].active_pane;
         }
         if self.window(dst_win_id).is_some_and(|w| w.quick) {
             return Err(TopologyError::WindowNotFound(dst_win_id));
@@ -882,7 +943,7 @@ impl Workspace {
             .unwrap();
         let ok = dst_tab
             .root
-            .insert_subtree_at_leaf(target_pane, dir, moved_tab.root);
+            .insert_subtree_at_leaf(anchor_pane, dir, moved_tab.root);
         debug_assert!(ok);
         dst_tab.active_pane = moved_tab.active_pane;
         dst_win.active_tab = dst_tab_id;
@@ -1738,6 +1799,22 @@ mod tests {
                 second: Box::new(SplitNode::Leaf(p1)),
             }
         );
+
+        // Dragging the ACTIVE tab onto its own pane/arrow when a sibling tab
+        // exists docks it on the requested side of the adjacent sibling tab.
+        let active_tab_id = ws.window(w1).unwrap().tabs[1].id;
+        let active_pane_id = ws.window(w1).unwrap().tabs[1].active_pane;
+        assert!(ws.can_dock_tab_into_pane(active_tab_id, active_pane_id));
+        ws.dock_tab_into_pane(active_tab_id, active_pane_id, SplitDirection::Left)
+            .unwrap();
+        assert_eq!(ws.window(w1).unwrap().tabs.len(), 1);
+        assert_eq!(
+            ws.window(w1).unwrap().tabs[0].root.leaves()[0],
+            active_pane_id
+        );
+        // Once it is the sole tab in the window, self-docking is refused.
+        let sole_tab = ws.window(w1).unwrap().tabs[0].id;
+        assert!(!ws.can_dock_tab_into_pane(sole_tab, active_pane_id));
     }
 
     #[test]
