@@ -400,6 +400,11 @@ pub struct AppController {
     default_tab_hostnames: Cell<bool>,
     notifier: RefCell<CompositeNotifier>,
     session_path: RefCell<PathBuf>,
+    /// True after an explicit `Save Session Layout` / `save-session` until the
+    /// user adds or rearranges windows/tabs/splits. Prevents closing multiple
+    /// windows one-by-one to quit from overwriting the saved multi-window layout
+    /// with only the last surviving window.
+    explicit_session_saved: Cell<bool>,
 }
 
 impl AppController {
@@ -565,6 +570,7 @@ impl AppController {
             default_tab_hostnames: Cell::new(true),
             notifier: RefCell::new(CompositeNotifier::new(Rc::new(DBusNotifier))),
             session_path: RefCell::new(session::session_path()),
+            explicit_session_saved: Cell::new(false),
         })
     }
 
@@ -588,6 +594,22 @@ impl AppController {
     pub fn save_session(&self) -> io::Result<()> {
         let state = session::capture(&self.workspace.borrow());
         session::save(&self.session_path.borrow(), &state)
+    }
+
+    /// Writes the current workspace to the session state file and locks it
+    /// against being clobbered by closing windows one-by-one on exit.
+    pub fn save_session_explicit(&self) -> io::Result<()> {
+        self.save_session()?;
+        self.explicit_session_saved.set(true);
+        Ok(())
+    }
+
+    pub fn has_explicit_session_save(&self) -> bool {
+        self.explicit_session_saved.get()
+    }
+
+    fn clear_explicit_session_save(&self) {
+        self.explicit_session_saved.set(false);
     }
 
     /// Loads and restores the session file, if present. Returns the pane count
@@ -4117,6 +4139,7 @@ impl AppController {
             }
             out
         };
+        self.clear_explicit_session_save();
         self.ensure_ui_window(win_id);
         self.sync_ui_window(win_id);
         Ok((win_id, tab_id, pane_id))
@@ -4148,6 +4171,7 @@ impl AppController {
             .borrow_mut()
             .insert_tab_with_pane(win_id, pane_id, engine)
             .map_err(|e| io::Error::new(io::ErrorKind::NotFound, e.to_string()))?;
+        self.clear_explicit_session_save();
         self.sync_ui_window(win_id);
         Ok((win_id, tab_id, pane_id))
     }
@@ -4204,6 +4228,7 @@ impl AppController {
             .borrow_mut()
             .split_pane_in_direction_with(anchor, dir, new_pane, engine)
             .map_err(|e| io::Error::new(io::ErrorKind::NotFound, e.to_string()))?;
+        self.clear_explicit_session_save();
         self.sync_ui_window(win_id);
         Ok((win_id, tab_id, new_pane))
     }
@@ -4217,6 +4242,7 @@ impl AppController {
             .ok_or(TopologyError::PaneNotFound(PaneId(0)))?;
         let src_win = self.workspace.borrow().locate_pane(pane_id).map(|(w, _)| w);
         let (new_win, new_tab) = self.workspace.borrow_mut().detach_split(pane_id)?;
+        self.clear_explicit_session_save();
 
         if let Some(old_win) = src_win {
             let zoom_delta = self.window_zoom_pt.borrow().get(&old_win).copied();
@@ -4241,6 +4267,7 @@ impl AppController {
             .workspace
             .borrow_mut()
             .move_pane_to_tab(pane, target_tab, axis)?;
+        self.clear_explicit_session_save();
         if let Some(old_win) = src_win
             && old_win != dst_win
         {
@@ -4254,9 +4281,14 @@ impl AppController {
     /// the window: rebuilding mid-drag would fight the gesture and lose the
     /// handle position.
     pub fn set_split_ratio(&self, tab_id: TabId, path: &[bool], ratio: f64) -> bool {
-        self.workspace
+        let changed = self
+            .workspace
             .borrow_mut()
-            .set_split_ratio(tab_id, path, ratio)
+            .set_split_ratio(tab_id, path, ratio);
+        if changed {
+            self.clear_explicit_session_save();
+        }
+        changed
     }
 
     /// Drag-to-reorder: moves a tab within its window and rebuilds the strip.
@@ -4267,6 +4299,7 @@ impl AppController {
             .reorder_tab(win_id, tab_id, new_index)
             .is_ok()
         {
+            self.clear_explicit_session_save();
             self.sync_ui_window(win_id);
         }
     }
@@ -4287,6 +4320,7 @@ impl AppController {
         else {
             return false;
         };
+        self.clear_explicit_session_save();
         if src_win_id != dst_win_id {
             self.reconcile_or_close_ui_window(src_win_id);
         }
@@ -4314,6 +4348,7 @@ impl AppController {
         else {
             return false;
         };
+        self.clear_explicit_session_save();
         if src_win_id != dst_win_id {
             self.reconcile_or_close_ui_window(src_win_id);
         }
@@ -4341,6 +4376,7 @@ impl AppController {
         else {
             return false;
         };
+        self.clear_explicit_session_save();
         if src_win_id != dst_win_id {
             self.reconcile_or_close_ui_window(src_win_id);
         }
@@ -4386,6 +4422,7 @@ impl AppController {
         else {
             return false;
         };
+        self.clear_explicit_session_save();
         if src_win_id != dst_win_id {
             self.reconcile_or_close_ui_window(src_win_id);
         }
@@ -4428,6 +4465,7 @@ impl AppController {
             .find(|w| w.tabs.iter().any(|t| t.id == tab_id))
             .map(|w| w.id);
         let new_win = self.workspace.borrow_mut().detach_tab(tab_id)?;
+        self.clear_explicit_session_save();
         if let Some(old_win) = src_win {
             let zoom_delta = self.window_zoom_pt.borrow().get(&old_win).copied();
             if let Some(delta) = zoom_delta {
@@ -4563,7 +4601,7 @@ impl AppController {
     /// the bundle. Closing the last window is how people actually quit, so that
     /// path silently lost the layout every time.
     fn save_before_last_window_goes(&self) {
-        if self.workspace.borrow().windows().len() == 1 {
+        if !self.explicit_session_saved.get() && self.workspace.borrow().windows().len() == 1 {
             let _ = self.save_session();
         }
     }
@@ -4772,7 +4810,7 @@ impl AppController {
                 }
             }
             ActionId::SaveSession => {
-                if let Err(err) = self.save_session() {
+                if let Err(err) = self.save_session_explicit() {
                     eprintln!("failed to save session: {err}");
                 }
             }
@@ -5742,7 +5780,7 @@ impl AppController {
                     "could not toggle the quick terminal: {err}"
                 ))),
             },
-            IpcRequest::SaveSession => match self.save_session() {
+            IpcRequest::SaveSession => match self.save_session_explicit() {
                 Ok(()) => Some(IpcResponse::empty_ok()),
                 Err(err) => Some(IpcResponse::err(format!("could not save session: {err}"))),
             },
@@ -5786,7 +5824,9 @@ impl AppController {
                 Some(IpcResponse::empty_ok())
             }
             IpcRequest::Quit => {
-                if let Err(err) = self.save_session() {
+                if !self.explicit_session_saved.get()
+                    && let Err(err) = self.save_session()
+                {
                     return Some(IpcResponse::err(format!("could not save session: {err}")));
                 }
                 // Defer the quit so this reply is written before the loop stops.

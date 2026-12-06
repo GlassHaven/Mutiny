@@ -484,3 +484,57 @@ fn closing_the_last_window_does_not_wipe_the_saved_layout() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn explicit_save_with_two_windows_survives_closing_windows_one_by_one() {
+    let dir = std::env::temp_dir().join(format!("mutiny-twowin-save-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let session_file = dir.join("session.json");
+
+    let first = controller(&dir, &session_file);
+    let (w1, _t1, _p1) = first.create_window(None).expect("w1");
+    first.create_tab(Some(w1), None).expect("w1 tab2");
+    let (w2, _t2, _p2) = first.create_window(None).expect("w2");
+
+    // User clicks Session -> Save Session Layout on the first window while both
+    // windows are open, then closes window 1 and window 2 to exit.
+    first.execute_action(mutiny::action::ActionId::SaveSession, Some(w1));
+    first.handle_window_closed(w1);
+    first.handle_window_closed(w2);
+    assert!(first.workspace.borrow().windows().is_empty());
+
+    let state = mutiny::session::load(&session_file)
+        .expect("load")
+        .expect("saved bundle");
+    assert_eq!(
+        state.windows.len(),
+        2,
+        "closing windows one-by-one after explicit Save Session Layout must not overwrite with only the last window"
+    );
+    assert_eq!(state.windows[0].tabs.len(), 2);
+    assert_eq!(state.windows[1].tabs.len(), 1);
+    assert_eq!(state.panes.len(), 3);
+
+    // Restoring into a fresh controller brings both windows back.
+    let second = controller(&dir, &session_file);
+    assert_eq!(second.restore_session_from_file().unwrap(), Some(3));
+    assert_eq!(second.workspace.borrow().windows().len(), 2);
+
+    // Once the user mutates the layout after a save (e.g. opens a new tab),
+    // closing the last window resumes normal auto-save.
+    let third = controller(&dir, &session_file);
+    let (wa, _, _) = third.create_window(None).expect("wa");
+    third.execute_action(mutiny::action::ActionId::SaveSession, Some(wa));
+    third
+        .create_tab(Some(wa), None)
+        .expect("new tab after save");
+    third.handle_window_closed(wa);
+    let updated = mutiny::session::load(&session_file)
+        .expect("load")
+        .expect("saved bundle");
+    assert_eq!(updated.windows.len(), 1);
+    assert_eq!(updated.windows[0].tabs.len(), 2);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
