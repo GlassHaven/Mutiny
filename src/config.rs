@@ -345,6 +345,17 @@ pub fn to_toml(config: &Config) -> Result<String, String> {
     toml::to_string_pretty(config).map_err(|e| e.to_string())
 }
 
+/// Writes serialised TOML to `path`, creating missing parent directories first
+/// (e.g. `~/.config/mutiny` on a fresh install or Windows portable zip).
+pub fn write_toml(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, text)
+}
+
 /// Reads the config file if present, else the defaults. The Settings dialog
 /// starts from this so it shows what is actually in effect.
 pub fn load_or_default(path: &Path) -> Config {
@@ -823,11 +834,10 @@ scrollback_lines = 5000
     fn to_toml_round_trips_every_default_key() {
         let dir = std::env::temp_dir().join(format!("mutiny-cfg-rt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("config.toml");
+        let path = dir.join("nested").join("mutiny").join("config.toml");
         let original = Config::default();
         let text = to_toml(&original).expect("serialise");
-        std::fs::write(&path, &text).unwrap();
+        write_toml(&path, &text).expect("write_toml must create missing parent dirs");
         let back = load_or_default(&path);
         assert_eq!(back, original, "every key must survive a write/read cycle");
         // A missing file yields defaults rather than an error.

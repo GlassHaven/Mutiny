@@ -46,7 +46,11 @@ fn settings_dialog_covers_every_key_and_saves_a_loadable_file() {
     let dir = std::env::temp_dir().join(format!("mutiny-settings-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let cfg_path = dir.join("config.toml");
+    // Deliberately place config.toml under nonexistent parent directories
+    // (fresh install / Windows portable zip where `.config/mutiny` does not
+    // exist yet) so both Reset to Defaults and Save must create them.
+    let cfg_root = dir.join("fresh-home").join(".config").join("mutiny");
+    let cfg_path = cfg_root.join("config.toml");
 
     let app = gtk4::Application::new(
         Some("dev.mutiny.settings.test"),
@@ -88,14 +92,18 @@ fn settings_dialog_covers_every_key_and_saves_a_loadable_file() {
         "the dialog must expose every config key, found only {inputs} inputs"
     );
 
-    // Save with no edits must write a file the loader accepts, unchanged.
+    // Reset to Defaults and Save must each create missing parent directories
+    // and write a file the loader accepts, unchanged.
     let mut save = None;
+    let mut defaults = None;
     let mut stack = vec![dialog.clone().upcast::<gtk4::Widget>()];
     while let Some(w) = stack.pop() {
-        if let Some(b) = w.downcast_ref::<gtk4::Button>()
-            && b.label().as_deref() == Some("Save")
-        {
-            save = Some(b.clone());
+        if let Some(b) = w.downcast_ref::<gtk4::Button>() {
+            match b.label().as_deref() {
+                Some("Save") => save = Some(b.clone()),
+                Some("Reset to Defaults") => defaults = Some(b.clone()),
+                _ => {}
+            }
         }
         let mut c = w.first_child();
         while let Some(child) = c {
@@ -103,10 +111,25 @@ fn settings_dialog_covers_every_key_and_saves_a_loadable_file() {
             c = child.next_sibling();
         }
     }
+    defaults.expect("a Reset to Defaults button").emit_clicked();
+    settle(&ctrl, 10);
+    assert!(
+        cfg_path.is_file(),
+        "Reset to Defaults must create missing parent dirs and write config.toml"
+    );
+
+    // Remove the newly created config tree so Save is also exercised against
+    // missing parent directories.
+    std::fs::remove_dir_all(dir.join("fresh-home")).unwrap();
+    assert!(!cfg_root.exists());
+
     save.expect("a Save button").emit_clicked();
     settle(&ctrl, 10);
 
-    assert!(cfg_path.is_file(), "Save must write the config file");
+    assert!(
+        cfg_path.is_file(),
+        "Save must create missing parent dirs and write the config file"
+    );
     let written = mutiny::config::load_or_default(&cfg_path);
     assert_eq!(
         written,

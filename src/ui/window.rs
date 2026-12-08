@@ -2801,7 +2801,7 @@ impl MutinyWindow {
                     set(&mut config);
                 }
                 match crate::config::to_toml(&config) {
-                    Ok(text) => match std::fs::write(&path, text) {
+                    Ok(text) => match crate::config::write_toml(&path, &text) {
                         Ok(()) => dialog.close(),
                         Err(err) => {
                             let err_s = err.to_string();
@@ -2827,7 +2827,7 @@ impl MutinyWindow {
             defaults.connect_clicked(move |_| {
                 let config = crate::config::Config::default();
                 match crate::config::to_toml(&config) {
-                    Ok(text) => match std::fs::write(&path, text) {
+                    Ok(text) => match crate::config::write_toml(&path, &text) {
                         Ok(()) => note.set_text(crate::i18n::tr("settings_defaults_written")),
                         Err(err) => {
                             let err_s = err.to_string();

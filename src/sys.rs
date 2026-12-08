@@ -46,6 +46,13 @@ pub fn user_home_dir() -> Option<String> {
     {
         return Some(up);
     }
+    #[cfg(windows)]
+    if let (Ok(drive), Ok(path)) = (std::env::var("HOMEDRIVE"), std::env::var("HOMEPATH"))
+        && !drive.is_empty()
+        && !path.is_empty()
+    {
+        return Some(format!("{drive}{path}"));
+    }
     None
 }
 
