@@ -16,6 +16,8 @@ use crate::mux::{HostState, MuxInventory, MuxKind, SessionMode};
 use crate::topology::{PaneId, SplitAxis, SplitDirection, SplitNode, TabId, WindowId};
 use crate::ui::terminal_view::{TerminalView, split_edge_for_point};
 
+type NameValidator = Rc<dyn Fn(&str) -> Option<String>>;
+
 #[derive(Clone)]
 pub struct MutinyWindow {
     inner: Rc<MutinyWindowInner>,
@@ -1877,13 +1879,15 @@ impl MutinyWindow {
 
     /// A small modal that asks for one line of text. Shared by Rename and New
     /// Session so both get the same Escape/Enter/close-before-dispatch behaviour
-    /// as the other dialogs.
+    /// as the other dialogs. When `validate` returns `Some(err)`, the dialog
+    /// stays open and displays `err` inline below the entry.
     fn name_prompt(
         &self,
         title: &str,
         label: &str,
         initial: &str,
         extra: Option<gtk4::Box>,
+        validate: Option<NameValidator>,
         on_ok: impl Fn(&str) + 'static,
     ) {
         let on_ok = Rc::new(on_ok);
@@ -1910,6 +1914,12 @@ impl MutinyWindow {
         entry.set_text(initial);
         entry.set_activates_default(true);
         vbox.append(&entry);
+        let error_label = gtk4::Label::new(None);
+        error_label.set_xalign(0.0);
+        error_label.set_wrap(true);
+        error_label.add_css_class("error");
+        error_label.set_visible(false);
+        vbox.append(&error_label);
         if let Some(extra) = extra {
             vbox.append(&extra);
         }
@@ -1925,33 +1935,57 @@ impl MutinyWindow {
         dialog.set_default_widget(Some(&ok));
 
         {
+            let err_lbl = error_label.clone();
+            entry.connect_changed(move |_| {
+                if err_lbl.is_visible() {
+                    err_lbl.set_visible(false);
+                }
+            });
+        }
+        {
             let dialog = dialog.clone();
             cancel.connect_clicked(move |_| dialog.close());
         }
-        {
+        let submitted = Rc::new(Cell::new(false));
+        let submit: Rc<dyn Fn()> = {
             let dialog = dialog.clone();
-            let entry_for_ok = entry.clone();
+            let entry = entry.clone();
+            let error_label = error_label.clone();
             let on_ok = Rc::clone(&on_ok);
-            ok.connect_clicked(move |_| {
-                let text = entry_for_ok.text().to_string();
+            let validate = validate.clone();
+            let submitted = Rc::clone(&submitted);
+            Rc::new(move || {
+                if submitted.get() {
+                    return;
+                }
+                let raw = entry.text().to_string();
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    return;
+                }
+                if let Some(v) = validate.as_ref()
+                    && let Some(msg) = v(trimmed)
+                {
+                    error_label.set_text(&msg);
+                    error_label.set_visible(true);
+                    entry.grab_focus();
+                    entry.select_region(0, -1);
+                    return;
+                }
+                submitted.set(true);
                 // Close before dispatch, like every other dialog here, so a
                 // topology rebuild finds no live modal.
                 dialog.close();
-                if !text.trim().is_empty() {
-                    on_ok(&text);
-                }
-            });
+                on_ok(trimmed);
+            })
+        };
+        {
+            let submit = Rc::clone(&submit);
+            ok.connect_clicked(move |_| submit());
         }
         {
-            let dialog = dialog.clone();
-            let entry_for_enter = entry.clone();
-            entry.connect_activate(move |_| {
-                let text = entry_for_enter.text().to_string();
-                dialog.close();
-                if !text.trim().is_empty() {
-                    on_ok(&text);
-                }
-            });
+            let submit = Rc::clone(&submit);
+            entry.connect_activate(move |_| submit());
         }
         attach_escape_to_close(&dialog);
         dialog.present();
@@ -1965,19 +1999,52 @@ impl MutinyWindow {
         let Some(ctrl) = self.inner.controller.upgrade() else {
             return;
         };
-        let session = {
+        let candidate_panes: Vec<PaneId> = {
             let ws = ctrl.workspace.borrow();
             ws.window(self.inner.window_id)
                 .and_then(|w| w.tabs.iter().find(|t| t.id == tab))
-                .and_then(|t| ws.pane(t.active_pane))
-                .and_then(|e| e.mux_session())
-                .cloned()
+                .map(|t| {
+                    let mut ids = vec![t.active_pane];
+                    for pid in t.root.leaves() {
+                        if pid != t.active_pane {
+                            ids.push(pid);
+                        }
+                    }
+                    ids
+                })
+                .unwrap_or_default()
         };
+        let session = candidate_panes.into_iter().find_map(|pid| {
+            let cached = ctrl
+                .workspace
+                .borrow()
+                .pane(pid)
+                .and_then(|e| e.mux_session())
+                .cloned();
+            cached.or_else(|| ctrl.detect_pane_mux_backing(pid).ok().flatten())
+        });
         let Some(session) = session else {
             return;
         };
         let old = session.name.clone();
         let prompt = crate::i18n::tr_fmt("dialog_rename_prompt", &[("kind", session.kind.label())]);
+        let ctrl_val = Rc::downgrade(&ctrl);
+        let old_for_val = old.clone();
+        let kind_for_val = session.kind;
+        let is_local = session.host.is_none();
+        let validate: NameValidator = Rc::new(move |new| {
+            if is_local
+                && new != old_for_val
+                && let Some(c) = ctrl_val.upgrade()
+                && c.local_session_exists(kind_for_val, new)
+            {
+                return Some(crate::i18n::tr_fmt(
+                    "dialog_existing_session_heading",
+                    &[("kind", kind_for_val.label()), ("name", new)],
+                ));
+            }
+            None
+        });
         let ctrl_ok = Rc::downgrade(&ctrl);
         let win_id = self.inner.window_id;
         let initial = old.clone();
@@ -1986,6 +2053,7 @@ impl MutinyWindow {
             &prompt,
             &initial,
             None,
+            Some(validate),
             move |new| {
                 if let Some(c) = ctrl_ok.upgrade()
                     && let Err(err) =
@@ -2116,6 +2184,7 @@ impl MutinyWindow {
             crate::i18n::tr("dialog_new_session_prompt"),
             &suggested,
             Some(extra),
+            None,
             move |name| {
                 let kind = if tmux_btn.is_active() {
                     Some(MuxKind::Tmux)

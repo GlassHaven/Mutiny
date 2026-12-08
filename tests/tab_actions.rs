@@ -70,16 +70,28 @@ fn tab_targeted_actions_fire_and_a_rename_dialog_opens() {
     std::fs::create_dir_all(&dir).unwrap();
     // A fake tmux so the pane can be "attached" without a real server.
     let fake = dir.join("fake-tmux");
+    let rename_log = dir.join("rename.log");
     // When exec'd as an attach it must stay alive, or the pane exits and the
-    // tab vanishes before the action can be driven.
+    // tab vanishes before the action can be driven. Lists both `alpha` and an
+    // existing session `taken` so duplicate-name validation can be exercised.
     std::fs::write(
         &fake,
-        r#"#!/bin/sh
-printf 'alpha\t1\t0\t1\t/x\n'
+        format!(
+            r#"#!/bin/sh
 case "$1" in
   new-session) exec sleep 60 ;;
+  rename-session)
+    printf '%s\n' "$*" >> {log:?}
+    exit 0
+    ;;
+  *)
+    printf 'alpha\t1\t0\t1\t/x\n'
+    printf 'taken\t1\t0\t0\t/x\n'
+    ;;
 esac
 "#,
+            log = rename_log.display().to_string(),
+        ),
     )
     .unwrap();
     {
@@ -189,7 +201,37 @@ esac
     menu.popdown();
     settle(&ctrl, 6);
 
-    // Rename on an attached tab must open a dialog window.
+    // Rename on an attached tab must open a dialog window, reject duplicate
+    // local session names inline without closing, and apply a valid rename once.
+    fn find_widget<T: IsA<gtk4::Widget>>(root: &gtk4::Widget) -> Option<T> {
+        if let Ok(found) = root.clone().downcast::<T>() {
+            return Some(found);
+        }
+        let mut child = root.first_child();
+        while let Some(c) = child {
+            if let Some(found) = find_widget::<T>(&c) {
+                return Some(found);
+            }
+            child = c.next_sibling();
+        }
+        None
+    }
+    fn find_error_label(root: &gtk4::Widget) -> Option<gtk4::Label> {
+        if let Some(lbl) = root.downcast_ref::<gtk4::Label>()
+            && lbl.has_css_class("error")
+        {
+            return Some(lbl.clone());
+        }
+        let mut child = root.first_child();
+        while let Some(c) = child {
+            if let Some(found) = find_error_label(&c) {
+                return Some(found);
+            }
+            child = c.next_sibling();
+        }
+        None
+    }
+
     let before = gtk4::Window::toplevels().n_items();
     gtk4::prelude::WidgetExt::activate_action(
         &gtk_win,
@@ -203,20 +245,72 @@ esac
         after > before,
         "the rename action must open a dialog: toplevels {before} -> {after}"
     );
-    // Close it so the next assertion is clean.
-    let mut closed = false;
-    for i in 0..gtk4::Window::toplevels().n_items() {
-        if let Some(w) = gtk4::Window::toplevels()
-            .item(i)
-            .and_downcast::<gtk4::Window>()
-            && w.title().as_deref() == Some("Rename Session")
-        {
-            w.close();
-            closed = true;
-        }
-    }
-    assert!(closed, "the dialog must be titled Rename Session");
-    settle(&ctrl, 8);
+    let rename_dialog = (0..gtk4::Window::toplevels().n_items())
+        .filter_map(|i| {
+            gtk4::Window::toplevels()
+                .item(i)
+                .and_downcast::<gtk4::Window>()
+        })
+        .find(|w| w.title().as_deref() == Some("Rename Session"))
+        .expect("the dialog must be titled Rename Session");
+    let entry = find_widget::<gtk4::Entry>(rename_dialog.upcast_ref())
+        .expect("rename dialog must contain a GtkEntry");
+    let err_label = find_error_label(rename_dialog.upcast_ref())
+        .expect("rename dialog must contain an inline .error label");
+    assert_eq!(entry.text().as_str(), "alpha");
+    assert!(!err_label.is_visible());
+
+    // Entering an existing local session name (`taken`) keeps the dialog open
+    // and surfaces an inline error without calling tmux rename-session.
+    entry.set_text("taken");
+    entry.emit_by_name::<()>("activate", &[]);
+    settle(&ctrl, 10);
+    assert!(
+        rename_dialog.is_visible(),
+        "duplicate session name must keep Rename dialog open"
+    );
+    assert!(
+        err_label.is_visible() && err_label.text().contains("already exists"),
+        "duplicate session name must display inline error, got visible={} text={:?}",
+        err_label.is_visible(),
+        err_label.text()
+    );
+    assert!(
+        !rename_log.exists(),
+        "duplicate rename must not invoke tmux rename-session"
+    );
+
+    // Editing clears the inline error; submitting a free name closes the dialog,
+    // invokes tmux rename-session once, and updates the pane's session name.
+    entry.set_text("  renamed-alpha  ");
+    settle(&ctrl, 4);
+    assert!(
+        !err_label.is_visible(),
+        "typing a new name must clear the inline error"
+    );
+    entry.emit_by_name::<()>("activate", &[]);
+    settle(&ctrl, 24);
+    assert!(
+        !rename_dialog.is_visible(),
+        "valid rename must close the Rename dialog"
+    );
+    let log_text = std::fs::read_to_string(&rename_log).expect("rename-session must have run");
+    let lines: Vec<&str> = log_text.lines().collect();
+    assert_eq!(
+        lines,
+        vec!["rename-session -t alpha renamed-alpha"],
+        "rename-session must run once with trimmed name, got {lines:?}"
+    );
+    let renamed = ctrl
+        .workspace
+        .borrow()
+        .pane(p_attached)
+        .and_then(|e| e.mux_session().map(|s| s.name.clone()));
+    assert_eq!(
+        renamed.as_deref(),
+        Some("renamed-alpha"),
+        "pane mux_session name must update after rename"
+    );
 
     // Rename on a PLAIN tab must do nothing: there is no session to rename.
     let before = gtk4::Window::toplevels().n_items();

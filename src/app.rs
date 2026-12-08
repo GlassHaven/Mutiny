@@ -3359,7 +3359,11 @@ impl AppController {
                                     if let Some(pid) = target_pane {
                                         if let Some(eng) = self.workspace.borrow_mut().pane_mut(pid)
                                         {
-                                            eng.set_agent_notice(Some(msg));
+                                            eng.set_agent_notice(Some(msg.clone()));
+                                        }
+                                        let active_pid = self.workspace.borrow().active_pane_id();
+                                        if active_pid != Some(pid) {
+                                            self.surface_window_notice(None, msg);
                                         }
                                         changed = true;
                                     } else {
