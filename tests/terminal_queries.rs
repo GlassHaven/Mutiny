@@ -103,6 +103,66 @@ fn dcs_terminfo_answers_what_it_can_and_declines_the_rest() {
         !mixed.contains("696e646e="),
         "must not claim indn: {mixed:?}"
     );
+
+    // "Ms" (4d73): OSC 52 clipboard capability for XTGETTCAP callers.
+    let ms = replies_to(b"\x1bP+q4d73\x1b\\");
+    assert!(
+        ms.starts_with("\x1bP1+r4d73="),
+        "must advertise Ms OSC 52 capability: {ms:?}"
+    );
+}
+
+#[test]
+fn osc52_empty_target_and_pty_term_support_tmux_clipboard() {
+    // tmux `copy-pipe-and-cancel` emits OSC 52 with an empty clipboard target
+    // (`ESC ] 52 ; ; <base64> BEL`). PaneEngine must decode it into a system
+    // clipboard store notification.
+    let mut eng = PaneEngine::new_headless(80, 24);
+    let notes = eng.advance_bytes(b"\x1b]52;;SEVMTE9fTVVUSU5Z\x07");
+    assert!(
+        notes.iter().any(|n| matches!(
+            n,
+            mutiny::engine::EngineNotification::ClipboardStore {
+                primary: false,
+                text,
+            } if text == "HELLO_MUTINY"
+        )),
+        "empty-target OSC 52 must emit ClipboardStore(primary=false), got {notes:?}"
+    );
+
+    // Local PTYs must advertise `xterm-256color` + `COLORTERM=truecolor` so
+    // tmux's built-in `terminal-features` enables `clipboard` (OSC 52) and `RGB`.
+    #[cfg(unix)]
+    {
+        let mut pty_eng = PaneEngine::spawn_pty(
+            GridSize::new(80, 24, 9, 18),
+            None,
+            Some((
+                String::from("/bin/sh"),
+                vec![
+                    String::from("-c"),
+                    String::from("printf 'TERM=%s COLORTERM=%s\\n' \"$TERM\" \"$COLORTERM\""),
+                ],
+            )),
+            999,
+            100,
+        )
+        .expect("spawn_pty");
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut screen = String::new();
+        while Instant::now() < deadline {
+            let _ = pty_eng.drain_pty();
+            screen = pty_eng.screen_text();
+            if screen.contains("TERM=xterm-256color COLORTERM=truecolor") {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            screen.contains("TERM=xterm-256color COLORTERM=truecolor"),
+            "expected xterm-256color + truecolor in PTY env, got {screen:?}"
+        );
+    }
 }
 
 #[test]

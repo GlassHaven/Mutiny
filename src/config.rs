@@ -123,8 +123,8 @@ pub struct SessionsConfig {
     pub connect_timeout_s: u32,
     /// Wall-clock budget for a whole discovery pass before it reports partial.
     pub discovery_timeout_ms: u64,
-    /// TERM sent to remote hosts. mutiny advertises `alacritty`, which they will
-    /// not have terminfo for.
+    /// TERM sent to remote hosts (defaults to `xterm-256color`, matching local
+    /// panes so remote hosts and multiplexers have reliable terminfo entries).
     pub remote_term: String,
     /// Attach-or-create (`tmux new-session -A`, `zellij attach --create`).
     pub create_if_missing: bool,

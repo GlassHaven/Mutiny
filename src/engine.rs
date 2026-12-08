@@ -629,6 +629,14 @@ impl PaneEngine {
     ) -> io::Result<Self> {
         tty::setup_env();
         let mut env = HashMap::new();
+        // Advertise `xterm-256color` + `COLORTERM=truecolor` rather than
+        // alacritty's default `TERM=alacritty`: tmux's built-in
+        // `terminal-features` matches `xterm*` to enable OSC 52 `clipboard`,
+        // cursor style/colour, and focus reporting (alongside `RGB` via
+        // `COLORTERM=truecolor`), whereas `alacritty` leaves `clipboard` off
+        // and silently discards tmux mouse-copy selections.
+        env.insert(String::from("TERM"), String::from("xterm-256color"));
+        env.insert(String::from("COLORTERM"), String::from("truecolor"));
         env.insert(String::from("TERM_PROGRAM"), String::from("mutiny"));
         env.insert(String::from("MUTINY_PANE_ID"), pane_id_num.to_string());
 
@@ -2085,8 +2093,17 @@ fn terminfo_reply(hex_names: &[u8]) -> String {
         let Some(name) = hex_decode(name_hex) else {
             continue;
         };
-        if name == "query-os-name" {
-            supported.push(format!("{name_hex}={}", hex_encode(terminfo_os_name())));
+        match name.as_str() {
+            "query-os-name" => {
+                supported.push(format!("{name_hex}={}", hex_encode(terminfo_os_name())));
+            }
+            "Ms" => {
+                supported.push(format!(
+                    "{name_hex}={}",
+                    hex_encode("\x1b]52;%p1%s;%p2%s\x07")
+                ));
+            }
+            _ => {}
         }
     }
     if supported.is_empty() {

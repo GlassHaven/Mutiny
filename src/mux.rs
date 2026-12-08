@@ -209,7 +209,7 @@ pub struct MuxOptions {
     /// `-S` socket. Tests use a private one so they never touch live sessions.
     pub tmux_socket: Option<String>,
     pub connect_timeout_s: u32,
-    /// mutiny advertises TERM=alacritty, which remote hosts will not have.
+    /// TERM sent to remote hosts so SSH sessions get a standard terminfo entry.
     pub remote_term: String,
     pub create_if_missing: bool,
     /// tmux `-f ignore-size`: do not let this client resize other viewers.

@@ -38,6 +38,11 @@ mod imp {
         pub cell_w: Cell<f32>,
         pub cell_h: Cell<f32>,
         pub drag_origin_px: Cell<(f64, f64)>,
+        /// Whether the active primary-button drag is forwarded to the PTY
+        /// (program mouse mode without Shift) rather than selecting locally.
+        /// Latched at `drag_begin` so releasing Shift early does not abort a
+        /// local Shift+drag selection.
+        pub drag_forwarded_to_pty: Cell<bool>,
         /// Last pointer position, so a wheel event knows which cell it is over.
         pub pointer_px: Cell<(f64, f64)>,
         /// Fractional vertical wheel accumulator for `Ctrl+Scroll` zoom on
@@ -357,7 +362,9 @@ impl TerminalView {
                 let (col, row) = view.px_to_cell(start_x, start_y);
                 let mut ws = ctrl.workspace.borrow_mut();
                 if let Some(eng) = ws.pane_mut(pid) {
-                    if eng.mouse_mode() && !shift {
+                    let forward = eng.mouse_mode() && !shift;
+                    view.imp().drag_forwarded_to_pty.set(forward);
+                    if forward {
                         // The program owns the mouse: report the press rather
                         // than starting a mutiny selection.
                         let report =
@@ -366,6 +373,8 @@ impl TerminalView {
                         return;
                     }
                     eng.clear_selection();
+                } else {
+                    view.imp().drag_forwarded_to_pty.set(false);
                 }
                 drop(ws);
                 view.queue_draw();
@@ -373,33 +382,30 @@ impl TerminalView {
         });
 
         let view_weak = self.downgrade();
-        drag.connect_drag_update(move |gesture, off_x, off_y| {
+        drag.connect_drag_update(move |_gesture, off_x, off_y| {
             let Some(view) = view_weak.upgrade() else {
                 return;
             };
             let (sx, sy) = view.imp().drag_origin_px.get();
             view.imp().pointer_px.set((sx + off_x, sy + off_y));
-            if let (Some(pid), Some(ctrl)) = (view.pane_id(), view.upgrade_controller()) {
-                let shift = gesture
-                    .current_event()
-                    .map(|e| e.modifier_state().contains(gdk::ModifierType::SHIFT_MASK))
-                    .unwrap_or(false);
-                let mut ws = ctrl.workspace.borrow_mut();
-                if let Some(eng) = ws.pane_mut(pid)
-                    && eng.mouse_mode()
-                    && !shift
-                {
-                    let (col, row) = view.px_to_cell(sx + off_x, sy + off_y);
-                    let report = crate::engine::mouse_report(
-                        crate::engine::MOUSE_MOTION_FLAG,
-                        col,
-                        row,
-                        false,
-                        eng.sgr_mouse(),
-                    );
-                    let _ = eng.write_to_pty(&report);
-                    return;
+            if view.imp().drag_forwarded_to_pty.get() {
+                if let (Some(pid), Some(ctrl)) = (view.pane_id(), view.upgrade_controller()) {
+                    let mut ws = ctrl.workspace.borrow_mut();
+                    if let Some(eng) = ws.pane_mut(pid)
+                        && eng.mouse_mode()
+                    {
+                        let (col, row) = view.px_to_cell(sx + off_x, sy + off_y);
+                        let report = crate::engine::mouse_report(
+                            crate::engine::MOUSE_MOTION_FLAG,
+                            col,
+                            row,
+                            false,
+                            eng.sgr_mouse(),
+                        );
+                        let _ = eng.write_to_pty(&report);
+                    }
                 }
+                return;
             }
             if off_x.hypot(off_y) < 3.0 {
                 return;
@@ -418,27 +424,25 @@ impl TerminalView {
         });
 
         let view_weak = self.downgrade();
-        drag.connect_drag_end(move |gesture, off_x, off_y| {
+        drag.connect_drag_end(move |_gesture, off_x, off_y| {
             let Some(view) = view_weak.upgrade() else {
                 return;
             };
+            let forward = view.imp().drag_forwarded_to_pty.replace(false);
             if let (Some(pid), Some(ctrl)) = (view.pane_id(), view.upgrade_controller()) {
-                let shift = gesture
-                    .current_event()
-                    .map(|e| e.modifier_state().contains(gdk::ModifierType::SHIFT_MASK))
-                    .unwrap_or(false);
                 let (sx, sy) = view.imp().drag_origin_px.get();
                 let (col, row) = view.px_to_cell(sx + off_x, sy + off_y);
-                let mut ws = ctrl.workspace.borrow_mut();
-                if let Some(eng) = ws.pane_mut(pid)
-                    && eng.mouse_mode()
-                    && !shift
-                {
-                    let report = crate::engine::mouse_report(0, col, row, true, eng.sgr_mouse());
-                    let _ = eng.write_to_pty(&report);
+                if forward {
+                    let mut ws = ctrl.workspace.borrow_mut();
+                    if let Some(eng) = ws.pane_mut(pid)
+                        && eng.mouse_mode()
+                    {
+                        let report =
+                            crate::engine::mouse_report(0, col, row, true, eng.sgr_mouse());
+                        let _ = eng.write_to_pty(&report);
+                    }
                     return;
                 }
-                drop(ws);
                 let selected = ctrl
                     .workspace
                     .borrow()
