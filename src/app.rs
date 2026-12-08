@@ -337,6 +337,7 @@ pub struct AppController {
     notification_delivery_errors: RefCell<HashMap<String, String>>,
     last_pushed_shade_state: RefCell<(Vec<String>, bool)>,
     force_window_focused_for_test: Cell<Option<bool>>,
+    workspace_drop_handled: Cell<bool>,
     next_peer_sock_seq: Cell<usize>,
     discovery_jobs: RefCell<Vec<PendingDiscovery>>,
     discovery_queue: RefCell<VecDeque<(Option<String>, MuxKind)>>,
@@ -526,6 +527,7 @@ impl AppController {
             notification_delivery_errors: RefCell::new(HashMap::new()),
             last_pushed_shade_state: RefCell::new(initial_shade_state),
             force_window_focused_for_test: Cell::new(None),
+            workspace_drop_handled: Cell::new(false),
             next_peer_sock_seq: Cell::new(1000),
             discovery_jobs: RefCell::new(Vec::new()),
             discovery_queue: RefCell::new(VecDeque::new()),
@@ -1222,6 +1224,18 @@ impl AppController {
             .borrow()
             .values()
             .any(|w| w.contains_drag_pointer())
+    }
+
+    pub fn reset_workspace_drop_handled(&self) {
+        self.workspace_drop_handled.set(false);
+    }
+
+    pub fn mark_workspace_drop_handled(&self) {
+        self.workspace_drop_handled.set(true);
+    }
+
+    pub fn was_workspace_drop_handled(&self) -> bool {
+        self.workspace_drop_handled.get()
     }
 
     pub(crate) fn sync_shade_poll_state(&self) {

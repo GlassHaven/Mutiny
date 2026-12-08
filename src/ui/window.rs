@@ -233,6 +233,7 @@ impl MutinyWindow {
                 let win_for_split_drop = window_id;
                 attach_workspace_drop_target(
                     &btn,
+                    &controller,
                     move |payload| {
                         let Some(c) = ctrl_can.upgrade() else {
                             return false;
@@ -273,6 +274,7 @@ impl MutinyWindow {
             let win_for_chrome_drop = window_id;
             attach_workspace_drop_target(
                 &chrome_bar,
+                &controller,
                 |_| true,
                 |_, _| {},
                 || {},
@@ -1476,6 +1478,7 @@ impl MutinyWindow {
                 let win_for_drop = self.inner.window_id;
                 attach_workspace_drop_target(
                     &btn,
+                    &ctrl,
                     |_| true,
                     |_, _| {},
                     || {},
@@ -4482,6 +4485,21 @@ fn should_detach_on_drag_cancel(
     }
 }
 
+/// Decides whether a non-cancelled `drag-end` should tear off into a new window.
+///
+/// Desktop shells like KDE Plasma's `FolderViewDropArea` accept arbitrary drops
+/// on the desktop background (emitting `wl_data_source.dnd_finished` -> GTK
+/// `drag-end` instead of `drag-cancel`) and then ignore unknown MIME types.
+/// If no Mutiny drop target accepted the drag and the pointer left all Mutiny
+/// windows, treat that unhandled external drop as a desktop tear-off.
+fn should_detach_on_drag_end(
+    was_cancelled: bool,
+    workspace_drop_handled: bool,
+    inside_any_mutiny_window: bool,
+) -> bool {
+    !was_cancelled && !workspace_drop_handled && !inside_any_mutiny_window
+}
+
 fn attach_tab_drag_source(btn: &gtk4::Button, tid: TabId, ctrl: &Rc<AppController>) {
     let drag = gtk4::DragSource::new();
     drag.set_actions(gdk::DragAction::MOVE);
@@ -4497,24 +4515,19 @@ fn attach_tab_drag_source(btn: &gtk4::Button, tid: TabId, ctrl: &Rc<AppControlle
             mime_provider,
         ]))
     });
+    let cancelled = Rc::new(Cell::new(false));
     let btn_for_icon = btn.clone();
+    let ctrl_begin = Rc::downgrade(ctrl);
+    let cancelled_begin = Rc::clone(&cancelled);
     drag.connect_drag_begin(move |src, _| {
+        cancelled_begin.set(false);
+        if let Some(c) = ctrl_begin.upgrade() {
+            c.reset_workspace_drop_handled();
+        }
         let paintable = gtk4::WidgetPaintable::new(Some(&btn_for_icon));
         src.set_icon(Some(&paintable), 12, 12);
     });
-    // Tear-off: releasing the dragged tab outside all Mutiny windows fires
-    // `DragCancelReason::NoTarget` on X11/Win32 and `DragCancelReason::Error`
-    // on Wayland (`wl_data_source.cancelled`). Deferring `detach_tab` onto an
-    // idle callback lets GTK finish unwinding `drag-cancel` / `drag-end` on
-    // `btn` before `rebuild_from_model` replaces the source tab strip.
-    let ctrl_cancel = Rc::downgrade(ctrl);
-    drag.connect_drag_cancel(move |_, _, reason| {
-        let Some(c) = ctrl_cancel.upgrade() else {
-            return false;
-        };
-        if !should_detach_on_drag_cancel(reason, c.any_window_contains_drag()) {
-            return false;
-        }
+    let try_detach_tab = move |c: &Rc<AppController>| -> bool {
         let can_tear_off = c
             .workspace
             .borrow()
@@ -4525,10 +4538,44 @@ fn attach_tab_drag_source(btn: &gtk4::Button, tid: TabId, ctrl: &Rc<AppControlle
         if !can_tear_off {
             return false;
         }
+        let c_idle = Rc::clone(c);
         glib::idle_add_local_once(move || {
-            let _ = c.detach_tab(tid);
+            let _ = c_idle.detach_tab(tid);
         });
         true
+    };
+    // Tear-off path 1: desktop/external surface rejects the drag (`NoTarget` on
+    // X11/Win32, `Error` on Wayland `wl_data_source.cancelled`). Deferring
+    // `detach_tab` onto an idle callback lets GTK finish unwinding `drag-cancel`
+    // / `drag-end` on `btn` before `rebuild_from_model` replaces the tab strip.
+    let ctrl_cancel = Rc::downgrade(ctrl);
+    let cancelled_on_cancel = Rc::clone(&cancelled);
+    drag.connect_drag_cancel(move |_, _, reason| {
+        cancelled_on_cancel.set(true);
+        let Some(c) = ctrl_cancel.upgrade() else {
+            return false;
+        };
+        if !should_detach_on_drag_cancel(reason, c.any_window_contains_drag()) {
+            return false;
+        }
+        try_detach_tab(&c)
+    });
+    // Tear-off path 2: desktop shell (e.g. KDE Plasma's `FolderViewDropArea`)
+    // accepted our private MIME type and finished the drop without invoking any
+    // Mutiny drop target.
+    let ctrl_end = Rc::downgrade(ctrl);
+    let cancelled_on_end = Rc::clone(&cancelled);
+    drag.connect_drag_end(move |_, _, _| {
+        let Some(c) = ctrl_end.upgrade() else {
+            return;
+        };
+        if should_detach_on_drag_end(
+            cancelled_on_end.get(),
+            c.was_workspace_drop_handled(),
+            c.any_window_contains_drag(),
+        ) {
+            let _ = try_detach_tab(&c);
+        }
     });
     btn.add_controller(drag);
 }
@@ -4552,19 +4599,19 @@ fn attach_pane_drag_source<W: IsA<gtk4::Widget>>(
             mime_provider,
         ]))
     });
+    let cancelled = Rc::new(Cell::new(false));
     let widget_for_icon = handle.clone();
+    let ctrl_begin = Rc::downgrade(ctrl);
+    let cancelled_begin = Rc::clone(&cancelled);
     drag.connect_drag_begin(move |src, _| {
+        cancelled_begin.set(false);
+        if let Some(c) = ctrl_begin.upgrade() {
+            c.reset_workspace_drop_handled();
+        }
         let paintable = gtk4::WidgetPaintable::new(Some(&widget_for_icon));
         src.set_icon(Some(&paintable), 12, 12);
     });
-    let ctrl_cancel = Rc::downgrade(ctrl);
-    drag.connect_drag_cancel(move |_, _, reason| {
-        let Some(c) = ctrl_cancel.upgrade() else {
-            return false;
-        };
-        if !should_detach_on_drag_cancel(reason, c.any_window_contains_drag()) {
-            return false;
-        }
+    let try_detach_pane = move |c: &Rc<AppController>| -> bool {
         let can_detach = c
             .workspace
             .borrow()
@@ -4579,10 +4626,37 @@ fn attach_pane_drag_source<W: IsA<gtk4::Widget>>(
         if !can_detach {
             return false;
         }
+        let c_idle = Rc::clone(c);
         glib::idle_add_local_once(move || {
-            let _ = c.detach_split(Some(pid));
+            let _ = c_idle.detach_split(Some(pid));
         });
         true
+    };
+    let ctrl_cancel = Rc::downgrade(ctrl);
+    let cancelled_on_cancel = Rc::clone(&cancelled);
+    drag.connect_drag_cancel(move |_, _, reason| {
+        cancelled_on_cancel.set(true);
+        let Some(c) = ctrl_cancel.upgrade() else {
+            return false;
+        };
+        if !should_detach_on_drag_cancel(reason, c.any_window_contains_drag()) {
+            return false;
+        }
+        try_detach_pane(&c)
+    });
+    let ctrl_end = Rc::downgrade(ctrl);
+    let cancelled_on_end = Rc::clone(&cancelled);
+    drag.connect_drag_end(move |_, _, _| {
+        let Some(c) = ctrl_end.upgrade() else {
+            return;
+        };
+        if should_detach_on_drag_end(
+            cancelled_on_end.get(),
+            c.was_workspace_drop_handled(),
+            c.any_window_contains_drag(),
+        ) {
+            let _ = try_detach_pane(&c);
+        }
     });
     handle.add_controller(drag);
 }
@@ -4608,6 +4682,7 @@ fn decode_local_drag_payload(drop: &gdk::Drop) -> Option<DragPayload> {
 
 fn attach_workspace_drop_target<W, C, M, L, F>(
     widget: &W,
+    ctrl: &Rc<AppController>,
     can_drop: C,
     on_motion: M,
     on_leave: L,
@@ -4619,6 +4694,7 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
     L: Fn() + 'static,
     F: Fn(DragPayload, f64, f64) + 'static,
 {
+    let ctrl_weak = Rc::downgrade(ctrl);
     let can_drop = Rc::new(can_drop);
     let on_motion = Rc::new(on_motion);
     let on_leave = Rc::new(on_leave);
@@ -4682,6 +4758,9 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
             if !can_drop_final(payload) {
                 return false;
             }
+            if let Some(c) = ctrl_weak.upgrade() {
+                c.mark_workspace_drop_handled();
+            }
             drop.finish(gdk::DragAction::MOVE);
             let on_drop_idle = Rc::clone(&on_drop);
             glib::idle_add_local_once(move || {
@@ -4698,6 +4777,7 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
         }
         let mime = if is_pane { PANE_DND_MIME } else { TAB_DND_MIME };
         let drop_cl = drop.clone();
+        let ctrl_async = ctrl_weak.clone();
         let can_drop_cl = Rc::clone(&can_drop_final);
         let on_drop_cl = Rc::clone(&on_drop);
         drop.read_async(
@@ -4722,6 +4802,9 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
                 if let Some(payload) = payload
                     && can_drop_cl(payload)
                 {
+                    if let Some(c) = ctrl_async.upgrade() {
+                        c.mark_workspace_drop_handled();
+                    }
                     drop_cl.finish(gdk::DragAction::MOVE);
                     let on_drop_idle = Rc::clone(&on_drop_cl);
                     glib::idle_add_local_once(move || {
@@ -4852,6 +4935,7 @@ fn build_split_widget_inner(
                 let ctrl_drop = Rc::downgrade(ctrl);
                 attach_workspace_drop_target(
                     &view,
+                    ctrl,
                     move |payload| {
                         let Some(c) = ctrl_can.upgrade() else {
                             return false;
@@ -5072,7 +5156,7 @@ fn truncate_label(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::should_detach_on_drag_cancel;
+    use super::{should_detach_on_drag_cancel, should_detach_on_drag_end};
     use gtk4::gdk;
 
     #[test]
@@ -5105,5 +5189,19 @@ mod tests {
             gdk::DragCancelReason::UserCancelled,
             true
         ));
+    }
+
+    #[test]
+    fn drag_end_tear_off_handles_kde_desktop_swallowing_unknown_mime() {
+        // KDE Plasma desktop (`FolderViewDropArea`) accepts arbitrary drops and
+        // emits `dnd-finished` (`drag-end`) without invoking any Mutiny target.
+        assert!(should_detach_on_drag_end(false, false, false));
+        // Already handled by an in-app Mutiny drop target: never detach.
+        assert!(!should_detach_on_drag_end(false, true, false));
+        assert!(!should_detach_on_drag_end(false, true, true));
+        // Already processed by `drag-cancel`: never double-detach.
+        assert!(!should_detach_on_drag_end(true, false, false));
+        // Still inside a Mutiny window: never detach.
+        assert!(!should_detach_on_drag_end(false, false, true));
     }
 }
