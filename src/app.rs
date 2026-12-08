@@ -1217,6 +1217,13 @@ impl AppController {
             .any(|w| w.gtk_window().is_active())
     }
 
+    pub fn any_window_contains_drag(&self) -> bool {
+        self.ui_windows
+            .borrow()
+            .values()
+            .any(|w| w.contains_drag_pointer())
+    }
+
     pub(crate) fn sync_shade_poll_state(&self) {
         let desired = (
             self.config.borrow().inbound_shade_allowlist.clone(),

@@ -79,6 +79,10 @@ struct MutinyWindowInner {
     controller: Weak<AppController>,
     closing_programmatically: Cell<bool>,
     session_picker: RefCell<Option<Rc<SessionPicker>>>,
+    /// Passive drag-motion observer on `gtk_window` so drag-cancel tear-off can
+    /// distinguish releasing outside all Mutiny windows (e.g. on the desktop)
+    /// from cancelling over a non-drop area inside a Mutiny window.
+    drop_motion: gtk4::DropControllerMotion,
 }
 
 impl MutinyWindow {
@@ -507,6 +511,9 @@ impl MutinyWindow {
         root_vbox.append(&content_slot);
         gtk_window.set_child(Some(&root_vbox));
 
+        let drop_motion = gtk4::DropControllerMotion::new();
+        gtk_window.add_controller(drop_motion.clone());
+
         let this = Self {
             inner: Rc::new(MutinyWindowInner {
                 window_id,
@@ -551,6 +558,7 @@ impl MutinyWindow {
                 controller: Rc::downgrade(&controller),
                 closing_programmatically: Cell::new(false),
                 session_picker: RefCell::new(None),
+                drop_motion,
             }),
         };
 
@@ -1193,6 +1201,11 @@ impl MutinyWindow {
         self.inner.gtk_window.clone()
     }
 
+    /// True while an active DnD pointer is hovering inside this window.
+    pub fn contains_drag_pointer(&self) -> bool {
+        self.inner.drop_motion.contains_pointer()
+    }
+
     /// The icon name this window advertises to the shell and taskbar.
     pub fn icon_name(&self) -> Option<String> {
         self.inner.gtk_window.icon_name().map(|s| s.to_string())
@@ -1455,8 +1468,8 @@ impl MutinyWindow {
                 }
             });
             // Drag-to-reorder, cross-window drag-to-redock, and drag-out tear-off:
-            // releasing outside any Mutiny drop target (`DragCancelReason::NoTarget`)
-            // tears the tab out into a new Mutiny window.
+            // releasing outside all Mutiny windows tears the tab out into a new
+            // Mutiny window (X11/Win32 `NoTarget`, Wayland `Error`).
             attach_tab_drag_source(&btn, tid, &ctrl);
             {
                 let ctrl_drop = Rc::downgrade(&ctrl);
@@ -4448,6 +4461,27 @@ enum DragPayload {
     Pane(PaneId),
 }
 
+/// Decides whether a cancelled tab/pane drag should tear off into a new window.
+///
+/// X11 and Win32 report `DragCancelReason::NoTarget` when dropped outside a
+/// drop target and `UserCancelled` on Escape. Wayland (`gdkdrag-wayland.c`
+/// `data_source_cancelled`) always maps `wl_data_source.cancelled` to
+/// `DragCancelReason::Error` and never emits `NoTarget`. Checking
+/// `!inside_any_mutiny_window` (tracked by `DropControllerMotion` on every
+/// `MutinyWindow`) lets drag-to-desktop detach work on Wayland (KDE/KWin,
+/// GNOME/Mutter, wlroots) while keeping in-window drops on non-targets (menubar,
+/// self-pane) and in-window Escape cancels harmless.
+fn should_detach_on_drag_cancel(
+    reason: gdk::DragCancelReason,
+    inside_any_mutiny_window: bool,
+) -> bool {
+    match reason {
+        gdk::DragCancelReason::UserCancelled => false,
+        gdk::DragCancelReason::NoTarget | gdk::DragCancelReason::Error => !inside_any_mutiny_window,
+        _ => false,
+    }
+}
+
 fn attach_tab_drag_source(btn: &gtk4::Button, tid: TabId, ctrl: &Rc<AppController>) {
     let drag = gtk4::DragSource::new();
     drag.set_actions(gdk::DragAction::MOVE);
@@ -4468,19 +4502,19 @@ fn attach_tab_drag_source(btn: &gtk4::Button, tid: TabId, ctrl: &Rc<AppControlle
         let paintable = gtk4::WidgetPaintable::new(Some(&btn_for_icon));
         src.set_icon(Some(&paintable), 12, 12);
     });
-    // Tear-off: releasing the dragged tab outside all Mutiny drop targets fires
-    // `DragCancelReason::NoTarget` (pressing Escape fires `UserCancelled`, which
-    // returns `false` and cancels without detaching). Deferring `detach_tab` onto
-    // an idle callback lets GTK finish unwinding `drag-cancel` / `drag-end` on
+    // Tear-off: releasing the dragged tab outside all Mutiny windows fires
+    // `DragCancelReason::NoTarget` on X11/Win32 and `DragCancelReason::Error`
+    // on Wayland (`wl_data_source.cancelled`). Deferring `detach_tab` onto an
+    // idle callback lets GTK finish unwinding `drag-cancel` / `drag-end` on
     // `btn` before `rebuild_from_model` replaces the source tab strip.
     let ctrl_cancel = Rc::downgrade(ctrl);
     drag.connect_drag_cancel(move |_, _, reason| {
-        if reason != gdk::DragCancelReason::NoTarget {
-            return false;
-        }
         let Some(c) = ctrl_cancel.upgrade() else {
             return false;
         };
+        if !should_detach_on_drag_cancel(reason, c.any_window_contains_drag()) {
+            return false;
+        }
         let can_tear_off = c
             .workspace
             .borrow()
@@ -4525,12 +4559,12 @@ fn attach_pane_drag_source<W: IsA<gtk4::Widget>>(
     });
     let ctrl_cancel = Rc::downgrade(ctrl);
     drag.connect_drag_cancel(move |_, _, reason| {
-        if reason != gdk::DragCancelReason::NoTarget {
-            return false;
-        }
         let Some(c) = ctrl_cancel.upgrade() else {
             return false;
         };
+        if !should_detach_on_drag_cancel(reason, c.any_window_contains_drag()) {
+            return false;
+        }
         let can_detach = c
             .workspace
             .borrow()
@@ -5033,5 +5067,43 @@ fn truncate_label(s: &str, max_chars: usize) -> String {
         let mut out: String = s.chars().take(max_chars.saturating_sub(1)).collect();
         out.push('…');
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_detach_on_drag_cancel;
+    use gtk4::gdk;
+
+    #[test]
+    fn drag_cancel_tear_off_handles_wayland_error_and_in_window_guard() {
+        // Wayland (`wl_data_source.cancelled`) emits `Error` on desktop drop.
+        assert!(should_detach_on_drag_cancel(
+            gdk::DragCancelReason::Error,
+            false
+        ));
+        // X11 / Win32 emit `NoTarget` on desktop drop.
+        assert!(should_detach_on_drag_cancel(
+            gdk::DragCancelReason::NoTarget,
+            false
+        ));
+        // Releasing over a non-drop area inside any Mutiny window must not detach.
+        assert!(!should_detach_on_drag_cancel(
+            gdk::DragCancelReason::Error,
+            true
+        ));
+        assert!(!should_detach_on_drag_cancel(
+            gdk::DragCancelReason::NoTarget,
+            true
+        ));
+        // Explicit user cancel (Escape on X11/Win32) never detaches.
+        assert!(!should_detach_on_drag_cancel(
+            gdk::DragCancelReason::UserCancelled,
+            false
+        ));
+        assert!(!should_detach_on_drag_cancel(
+            gdk::DragCancelReason::UserCancelled,
+            true
+        ));
     }
 }
