@@ -5005,6 +5005,31 @@
      }
     }
    ]
+  },
+  {
+   "module": "General",
+   "path": "locales/en.json",
+   "strings": [
+    {
+     "name": "toolbar_split_tooltip",
+     "en": "Split Pane (click or drop tab/pane)",
+     "comment": "General",
+     "args": [],
+     "t": {
+      "ar": "تقسيم اللوحة (انقر أو أسقط تبويبًا/لوحة)",
+      "bn": "পেন বিভক্ত করুন (ক্লিক করুন বা ট্যাব/পেন ড্রপ করুন)",
+      "de": "Bereich teilen (klicken oder Tab/Bereich ablegen)",
+      "es": "Dividir panel (clic o soltar pestaña/panel)",
+      "fr": "Diviser le panneau (cliquer ou déposer un onglet/panneau)",
+      "hi": "पेन विभाजित करें (क्लिक करें या टैब/पेन छोड़ें)",
+      "ja": "ペインを分割（クリックまたはタブ/ペインをドロップ）",
+      "ko": "분할 (클릭하거나 탭/패널을 드롭)",
+      "pt": "Dividir painel (clique ou solte aba/painel)",
+      "ru": "Разделить панель (нажмите или перетащите вкладку/панель)",
+      "zh": "拆分窗格（点击或拖放标签页/窗格）"
+     }
+    }
+   ]
   }
  ]
 }

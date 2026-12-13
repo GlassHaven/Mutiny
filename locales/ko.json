@@ -252,6 +252,7 @@
   "settings_title": "설정",
   "settings_write_error": "쓰기 실패: {err}",
   "settings_writes_path": "저장 경로: {path}",
+  "toolbar_split_tooltip": "분할 (클릭하거나 탭/패널을 드롭)",
   "totp_dialog_prompt": "현재 패널에 입력할 Haven 인증 시크릿을 선택하세요:",
   "totp_dialog_title": "Haven TOTP 코드 입력"
 }

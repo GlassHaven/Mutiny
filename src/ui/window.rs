@@ -187,63 +187,67 @@ impl MutinyWindow {
         tab_group_popover.set_has_arrow(true);
         tab_group_popover.set_position(gtk4::PositionType::Bottom);
         let toolbar_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
-        for (glyph, action, tip, split_drop_dir) in [
-            ("+", "win.new-tab", "New Tab (Ctrl+Shift+T)", None),
-            (
-                "←",
-                "win.split-left",
-                "Split Left (click or drop tab/pane here)",
-                Some(SplitDirection::Left),
-            ),
-            (
-                "↑",
-                "win.split-up",
-                "Split Up (click or drop tab/pane here)",
-                Some(SplitDirection::Up),
-            ),
-            (
-                "↓",
-                "win.split-down",
-                "Split Down (Ctrl+Shift+E, or drop tab/pane here)",
-                Some(SplitDirection::Down),
-            ),
-            (
-                "→",
-                "win.split-right",
-                "Split Right (Ctrl+Shift+R, or drop tab/pane here)",
-                Some(SplitDirection::Right),
-            ),
-            (
-                "↗",
-                "win.detach-split",
-                "Detach Split to Window (Ctrl+Shift+D)",
-                None,
-            ),
-            (
-                "⌘",
-                "win.command-palette",
-                "Command Palette (Ctrl+Shift+P)",
-                None,
-            ),
-            (
-                "?",
-                "win.keybind-cheatsheet",
-                "Keybind Cheatsheet (Ctrl+Shift+?)",
-                None,
-            ),
-            (
-                "☰",
-                "win.toggle-menubar",
-                "Toggle Menu Bar (Ctrl+Shift+M)",
-                None,
-            ),
-        ] {
-            ensure_compact_toolbar_css();
-            let btn = make_action_button(glyph, action, tip);
-            btn.add_css_class("compact-toolbar");
-            if let Some(dir) = split_drop_dir {
+        ensure_compact_toolbar_css();
+        {
+            let new_tab_btn = make_action_button("+", "win.new-tab", "New Tab (Ctrl+Shift+T)");
+            new_tab_btn.add_css_class("compact-toolbar");
+            toolbar_box.append(&new_tab_btn);
+        }
+        // Grouped split dropdown (`⊞`): clicking opens the 4 split directions
+        // (`←`, `↑`, `↓`, `→`), and dragging a tab or split pane onto `⊞`
+        // auto-opens the popover so it can be dropped directly on any arrow.
+        {
+            let split_popover = gtk4::Popover::new();
+            split_popover.set_has_arrow(true);
+            split_popover.set_position(gtk4::PositionType::Bottom);
+            let split_box = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+            split_box.set_margin_top(6);
+            split_box.set_margin_bottom(6);
+            split_box.set_margin_start(6);
+            split_box.set_margin_end(6);
+            for (glyph, action, i18n_key, dir) in [
+                (
+                    "←",
+                    "win.split-left",
+                    "action_split_left_title",
+                    SplitDirection::Left,
+                ),
+                (
+                    "↑",
+                    "win.split-up",
+                    "action_split_up_title",
+                    SplitDirection::Up,
+                ),
+                (
+                    "↓",
+                    "win.split-down",
+                    "action_split_down_title",
+                    SplitDirection::Down,
+                ),
+                (
+                    "→",
+                    "win.split-right",
+                    "action_split_right_title",
+                    SplitDirection::Right,
+                ),
+            ] {
+                let title = crate::i18n::tr(i18n_key);
+                let label = format!("{glyph}  {title}");
+                let btn = gtk4::Button::with_label(&label);
+                btn.add_css_class("flat");
+                btn.set_action_name(Some(action));
+                btn.set_can_focus(false);
+                if let Some(child) = btn.child().and_downcast::<gtk4::Label>() {
+                    child.set_xalign(0.0);
+                }
+                let pop_click = split_popover.clone();
+                btn.connect_clicked(move |_| {
+                    pop_click.popdown();
+                });
+
                 let ctrl_can = Rc::downgrade(&controller);
                 let ctrl_split_drop = Rc::downgrade(&controller);
+                let pop_drop = split_popover.clone();
                 let win_for_can = window_id;
                 let win_for_split_drop = window_id;
                 attach_workspace_drop_target(
@@ -268,6 +272,7 @@ impl MutinyWindow {
                     |_, _, _| {},
                     || {},
                     move |payload, _, _| {
+                        pop_drop.popdown();
                         let Some(c) = ctrl_split_drop.upgrade() else {
                             return;
                         };
@@ -282,7 +287,48 @@ impl MutinyWindow {
                         }
                     },
                 );
+                split_box.append(&btn);
             }
+            split_popover.set_child(Some(&split_box));
+
+            let split_menu_btn = gtk4::MenuButton::new();
+            split_menu_btn.set_label("⊞");
+            split_menu_btn.set_always_show_arrow(false);
+            split_menu_btn.set_popover(Some(&split_popover));
+            split_menu_btn.set_tooltip_text(Some(crate::i18n::tr("toolbar_split_tooltip")));
+            split_menu_btn.set_can_focus(false);
+            split_menu_btn.add_css_class("compact-toolbar");
+            split_menu_btn.add_css_class("split-dropdown-btn");
+
+            // Hovering a dragged tab or pane over `⊞` opens the split dropdown
+            // so the user can drop directly onto ←, ↑, ↓, or →.
+            let split_drag_motion = gtk4::DropControllerMotion::new();
+            let pop_hover = split_popover.clone();
+            split_drag_motion.connect_enter(move |_, _, _| {
+                if !pop_hover.is_visible() {
+                    pop_hover.popup();
+                }
+            });
+            split_menu_btn.add_controller(split_drag_motion);
+
+            toolbar_box.append(&split_menu_btn);
+        }
+        for (glyph, action, tip) in [
+            (
+                "↗",
+                "win.detach-split",
+                "Detach Split to Window (Ctrl+Shift+D)",
+            ),
+            ("⌘", "win.command-palette", "Command Palette (Ctrl+Shift+P)"),
+            (
+                "?",
+                "win.keybind-cheatsheet",
+                "Keybind Cheatsheet (Ctrl+Shift+?)",
+            ),
+            ("☰", "win.toggle-menubar", "Toggle Menu Bar (Ctrl+Shift+M)"),
+        ] {
+            let btn = make_action_button(glyph, action, tip);
+            btn.add_css_class("compact-toolbar");
             toolbar_box.append(&btn);
         }
         chrome_bar.append(&toolbar_box);
@@ -5567,7 +5613,7 @@ fn ensure_compact_toolbar_css() {
     };
     let provider = gtk4::CssProvider::new();
     provider.load_from_string(
-        "button.compact-toolbar { padding-left: 6px; padding-right: 6px; \
+        "button.compact-toolbar, menubutton.compact-toolbar > button { padding-left: 6px; padding-right: 6px; \
          padding-top: 2px; padding-bottom: 2px; min-width: 0; } \
          box.tab-slot { padding-left: 0px; padding-right: 0px; \
          transition: padding-left 120ms ease-out, padding-right 120ms ease-out; } \

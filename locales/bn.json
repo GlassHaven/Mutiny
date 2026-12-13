@@ -252,6 +252,7 @@
   "settings_title": "সেটিংস",
   "settings_write_error": "লেখা যায়নি: {err}",
   "settings_writes_path": "{path}-এ লেখা হবে",
+  "toolbar_split_tooltip": "পেন বিভক্ত করুন (ক্লিক করুন বা ট্যাব/পেন ড্রপ করুন)",
   "totp_dialog_prompt": "সক্রিয় পেনে টাইপ করতে Haven থেকে একটি অথেন্টিকেটর সিক্রেট বেছে নিন:",
   "totp_dialog_title": "Haven TOTP কোড বসান"
 }

@@ -252,6 +252,7 @@
   "settings_title": "सेटिंग्स",
   "settings_write_error": "लिखा नहीं जा सका: {err}",
   "settings_writes_path": "{path} में सहेजा जाएगा",
+  "toolbar_split_tooltip": "पेन विभाजित करें (क्लिक करें या टैब/पेन छोड़ें)",
   "totp_dialog_prompt": "सक्रिय पैन में टाइप करने के लिए Haven पर एक प्रमाणक चुनें:",
   "totp_dialog_title": "Haven TOTP कोड डालें"
 }

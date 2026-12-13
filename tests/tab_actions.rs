@@ -521,6 +521,36 @@ esac
         "removing one tab from a 2-tab group must dissolve the group chip"
     );
 
+    // The toolbar groups the four split directions inside a `⊞` MenuButton.
+    let mut split_menu = None;
+    let mut stack = vec![gtk_win.clone().upcast::<gtk4::Widget>()];
+    while let Some(w) = stack.pop() {
+        if let Some(mb) = w.downcast_ref::<gtk4::MenuButton>()
+            && mb.has_css_class("split-dropdown-btn")
+        {
+            split_menu = Some(mb.clone());
+            break;
+        }
+        let mut c = w.first_child();
+        while let Some(ch) = c {
+            stack.push(ch.clone());
+            c = ch.next_sibling();
+        }
+    }
+    let split_menu = split_menu.expect("toolbar must expose a .split-dropdown-btn MenuButton");
+    assert_eq!(split_menu.label().as_deref(), Some("⊞"));
+    let split_pop = split_menu
+        .popover()
+        .expect("split MenuButton must carry a Popover");
+    let mut split_labels = Vec::new();
+    collect_labels(split_pop.upcast_ref(), &mut split_labels);
+    for arrow in ["←", "↑", "↓", "→"] {
+        assert!(
+            split_labels.iter().any(|l| l.contains(arrow)),
+            "split dropdown must list {arrow}, got {split_labels:?}"
+        );
+    }
+
     // Close Tab really closes it.
     gtk4::prelude::WidgetExt::activate_action(
         &gtk_win,

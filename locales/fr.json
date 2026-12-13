@@ -252,6 +252,7 @@
   "settings_title": "Paramètres",
   "settings_write_error": "Échec d'écriture : {err}",
   "settings_writes_path": "Écrit dans {path}",
+  "toolbar_split_tooltip": "Diviser le panneau (cliquer ou déposer un onglet/panneau)",
   "totp_dialog_prompt": "Sélectionnez un secret d'authentification sur Haven à saisir dans le volet actif :",
   "totp_dialog_title": "Insérer un code TOTP Haven"
 }

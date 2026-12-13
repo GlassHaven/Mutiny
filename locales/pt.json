@@ -252,6 +252,7 @@
   "settings_title": "Configurações",
   "settings_write_error": "Não foi possível gravar: {err}",
   "settings_writes_path": "Grava em {path}",
+  "toolbar_split_tooltip": "Dividir painel (clique ou solte aba/painel)",
   "totp_dialog_prompt": "Selecione um segredo autenticador no Haven para digitar no painel ativo:",
   "totp_dialog_title": "Inserir código TOTP do Haven"
 }
