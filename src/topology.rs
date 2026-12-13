@@ -340,6 +340,40 @@ const fn default_true() -> bool {
     true
 }
 
+const fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+const fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
+}
+
+/// Persisted display geometry and zoom state for a single top-level window.
+/// Additive and defaulted so existing `session.json` bundles load unchanged.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedWindowGeometry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub maximized: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fullscreen: bool,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub zoom_delta_pt: i32,
+}
+
+impl SavedWindowGeometry {
+    pub fn is_empty(&self) -> bool {
+        self.width.is_none()
+            && self.height.is_none()
+            && !self.maximized
+            && !self.fullscreen
+            && self.zoom_delta_pt == 0
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WindowModel {
     pub id: WindowId,
@@ -354,6 +388,10 @@ pub struct WindowModel {
     /// ending its shell, so the flag travels with the saved layout.
     #[serde(default)]
     pub quick: bool,
+    /// Remembered window geometry and display state (size, maximized,
+    /// fullscreen, per-window zoom).
+    #[serde(default, skip_serializing_if = "SavedWindowGeometry::is_empty")]
+    pub window_state: SavedWindowGeometry,
 }
 
 impl WindowModel {
@@ -642,6 +680,7 @@ impl Workspace {
             menubar_visible,
             tab_hostnames_visible: true,
             quick: false,
+            window_state: SavedWindowGeometry::default(),
         };
         self.windows.push(win);
         self.active_window = Some(win_id);
@@ -673,6 +712,7 @@ impl Workspace {
             menubar_visible,
             tab_hostnames_visible: true,
             quick: false,
+            window_state: SavedWindowGeometry::default(),
         });
         self.active_window = Some(win_id);
         Some((win_id, tab_id, first_pane))
@@ -789,6 +829,7 @@ impl Workspace {
             menubar_visible,
             tab_hostnames_visible,
             quick: false,
+            window_state: SavedWindowGeometry::default(),
         });
         self.active_window = Some(new_win_id);
         Ok((new_win_id, new_tab_id))
@@ -1552,6 +1593,7 @@ impl Workspace {
             menubar_visible,
             tab_hostnames_visible,
             quick: false,
+            window_state: SavedWindowGeometry::default(),
         });
         self.active_window = Some(new_win_id);
         Ok(new_win_id)

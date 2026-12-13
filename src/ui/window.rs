@@ -13,7 +13,9 @@ use crate::action::{
 use crate::app::{AppController, ConsentResolution};
 use crate::engine::AttentionReason;
 use crate::mux::{HostState, MuxInventory, MuxKind, SessionMode};
-use crate::topology::{PaneId, SplitAxis, SplitDirection, SplitNode, TabBarItem, TabId, WindowId};
+use crate::topology::{
+    PaneId, SavedWindowGeometry, SplitAxis, SplitDirection, SplitNode, TabBarItem, TabId, WindowId,
+};
 use crate::ui::terminal_view::{TerminalView, split_edge_for_point};
 
 type NameValidator = Rc<dyn Fn(&str) -> Option<String>>;
@@ -93,6 +95,9 @@ struct MutinyWindowInner {
     /// distinguish releasing outside all Mutiny windows (e.g. on the desktop)
     /// from cancelling over a non-drop area inside a Mutiny window.
     drop_motion: gtk4::DropControllerMotion,
+    /// Last observed unmaximized, non-fullscreen window size `(width, height)`
+    /// so saving a maximized/fullscreen window preserves its restored geometry.
+    normal_size: Cell<Option<(i32, i32)>>,
 }
 
 impl MutinyWindow {
@@ -102,9 +107,23 @@ impl MutinyWindow {
         controller: Rc<AppController>,
     ) -> Self {
         // Leave titlebar unset so Wayland xdg-decoration uses KWin native Breeze SSD on KDE.
-        let (win_w, win_h) = {
+        let (win_w, win_h, saved_maximized, saved_fullscreen) = {
             let cfg = controller.config_ref();
-            (cfg.window_width, cfg.window_height)
+            let saved = controller
+                .workspace
+                .borrow()
+                .window(window_id)
+                .map(|w| w.window_state.clone())
+                .unwrap_or_default();
+            let w = saved
+                .width
+                .filter(|&v| v >= 200)
+                .unwrap_or(cfg.window_width);
+            let h = saved
+                .height
+                .filter(|&v| v >= 120)
+                .unwrap_or(cfg.window_height);
+            (w, h, saved.maximized, saved.fullscreen)
         };
         let gtk_window = gtk4::ApplicationWindow::builder()
             .application(app)
@@ -117,6 +136,11 @@ impl MutinyWindow {
             .show_menubar(false)
             .handle_menubar_accel(false)
             .build();
+        if saved_fullscreen {
+            gtk_window.fullscreen();
+        } else if saved_maximized {
+            gtk_window.maximize();
+        }
 
         let (menu_model, sessions_menu, session_close_menu, pane_close_menu) =
             build_window_menubar_model();
@@ -642,6 +666,7 @@ impl MutinyWindow {
                 closing_programmatically: Cell::new(false),
                 session_picker: RefCell::new(None),
                 drop_motion,
+                normal_size: Cell::new(Some((win_w, win_h))),
             }),
         };
 
@@ -663,6 +688,31 @@ impl MutinyWindow {
         this.wire_shared_offer_bar(&shared_offer_pair_btn, &shared_offer_dismiss_btn);
         this.wire_browser_tab_shortcuts();
         this.register_window_actions(&controller);
+
+        let inner_sz_w = Rc::downgrade(&this.inner);
+        gtk_window.connect_default_width_notify(move |win| {
+            if !win.is_maximized()
+                && !win.is_fullscreen()
+                && let Some(inner) = inner_sz_w.upgrade()
+            {
+                let (w, h) = win.default_size();
+                if w >= 200 && h >= 120 {
+                    inner.normal_size.set(Some((w, h)));
+                }
+            }
+        });
+        let inner_sz_h = Rc::downgrade(&this.inner);
+        gtk_window.connect_default_height_notify(move |win| {
+            if !win.is_maximized()
+                && !win.is_fullscreen()
+                && let Some(inner) = inner_sz_h.upgrade()
+            {
+                let (w, h) = win.default_size();
+                if w >= 200 && h >= 120 {
+                    inner.normal_size.set(Some((w, h)));
+                }
+            }
+        });
 
         let ctrl_weak = Rc::downgrade(&controller);
         gtk_window.connect_is_active_notify(move |win| {
@@ -1302,6 +1352,43 @@ impl MutinyWindow {
     /// True while an active DnD pointer is hovering inside this window.
     pub fn contains_drag_pointer(&self) -> bool {
         self.inner.drop_motion.contains_pointer()
+    }
+
+    /// Snapshots this window's geometry and display state (unmaximized size,
+    /// maximized, fullscreen) for session persistence.
+    pub fn capture_window_state(&self) -> SavedWindowGeometry {
+        let win = &self.inner.gtk_window;
+        let maximized = win.is_maximized();
+        let fullscreen = win.is_fullscreen();
+        let (width, height) = if !maximized && !fullscreen {
+            let (aw, ah) = (win.width(), win.height());
+            if aw >= 200 && ah >= 120 {
+                self.inner.normal_size.set(Some((aw, ah)));
+                (Some(aw), Some(ah))
+            } else {
+                let (dw, dh) = win.default_size();
+                if dw >= 200 && dh >= 120 {
+                    (Some(dw), Some(dh))
+                } else {
+                    self.inner
+                        .normal_size
+                        .get()
+                        .map_or((None, None), |(nw, nh)| (Some(nw), Some(nh)))
+                }
+            }
+        } else if let Some((nw, nh)) = self.inner.normal_size.get() {
+            (Some(nw), Some(nh))
+        } else {
+            let (dw, dh) = win.default_size();
+            ((dw >= 200).then_some(dw), (dh >= 120).then_some(dh))
+        };
+        SavedWindowGeometry {
+            width,
+            height,
+            maximized,
+            fullscreen,
+            zoom_delta_pt: 0,
+        }
     }
 
     /// The icon name this window advertises to the shell and taskbar.

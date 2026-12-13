@@ -609,8 +609,31 @@ impl AppController {
         *self.session_path.borrow_mut() = path;
     }
 
+    /// Pulls live GTK window geometry/display state (size, maximized,
+    /// fullscreen) and per-window font zoom deltas into each `WindowModel`
+    /// before serialising `session.json`.
+    fn sync_window_states_to_model(&self) {
+        let ui_windows = self.ui_windows.borrow();
+        let zoom_map = self.window_zoom_pt.borrow();
+        let mut ws = self.workspace.borrow_mut();
+        let win_ids: Vec<WindowId> = ws.windows().iter().map(|w| w.id).collect();
+        for wid in win_ids {
+            let zoom_delta = zoom_map.get(&wid).copied().unwrap_or(0);
+            if let Some(ui) = ui_windows.get(&wid) {
+                let mut st = ui.capture_window_state();
+                st.zoom_delta_pt = zoom_delta;
+                if let Some(wm) = ws.window_mut(wid) {
+                    wm.window_state = st;
+                }
+            } else if let Some(wm) = ws.window_mut(wid) {
+                wm.window_state.zoom_delta_pt = zoom_delta;
+            }
+        }
+    }
+
     /// Writes the current workspace to the session state file.
     pub fn save_session(&self) -> io::Result<()> {
+        self.sync_window_states_to_model();
         let state = session::capture(&self.workspace.borrow());
         session::save(&self.session_path.borrow(), &state)
     }
@@ -682,14 +705,26 @@ impl AppController {
             engines.push((sp.id, eng));
         }
         let count = engines.len();
+        let saved_active_win = state.active_window;
         session::install(&mut self.workspace.borrow_mut(), state, engines);
-        let ids: Vec<WindowId> = self
-            .workspace
-            .borrow()
-            .windows()
-            .iter()
-            .map(|w| w.id)
-            .collect();
+        let (ids, zooms): (Vec<WindowId>, Vec<(WindowId, i32)>) = {
+            let ws = self.workspace.borrow();
+            let ids = ws.windows().iter().map(|w| w.id).collect();
+            let zooms = ws
+                .windows()
+                .iter()
+                .filter(|w| w.window_state.zoom_delta_pt != 0)
+                .map(|w| (w.id, w.window_state.zoom_delta_pt))
+                .collect();
+            (ids, zooms)
+        };
+        {
+            let mut zm = self.window_zoom_pt.borrow_mut();
+            zm.clear();
+            for (wid, delta) in zooms {
+                zm.insert(wid, delta);
+            }
+        }
         for id in ids {
             self.ensure_ui_window(id);
             self.sync_ui_window(id);
@@ -700,6 +735,16 @@ impl AppController {
                     ui.hide();
                 }
             }
+        }
+        if let Some(active_id) = saved_active_win
+            && !self
+                .workspace
+                .borrow()
+                .window(active_id)
+                .is_some_and(|w| w.quick)
+            && let Some(ui) = self.ui_windows.borrow().get(&active_id).cloned()
+        {
+            ui.present();
         }
         Ok(count)
     }
@@ -856,16 +901,26 @@ impl AppController {
         // could not create widgets, leaving an app with nothing to show, which
         // then exited immediately. Doing it here makes the order safe either
         // way rather than relying on the caller's sequencing.
-        let ids: Vec<WindowId> = self
-            .workspace
-            .borrow()
-            .windows()
-            .iter()
-            .map(|w| w.id)
-            .collect();
+        let (ids, active_win) = {
+            let ws = self.workspace.borrow();
+            (
+                ws.windows().iter().map(|w| w.id).collect::<Vec<_>>(),
+                ws.active_window_id(),
+            )
+        };
         for id in ids {
             self.ensure_ui_window(id);
             self.sync_ui_window(id);
+        }
+        if let Some(active_id) = active_win
+            && !self
+                .workspace
+                .borrow()
+                .window(active_id)
+                .is_some_and(|w| w.quick)
+            && let Some(ui) = self.ui_windows.borrow().get(&active_id).cloned()
+        {
+            ui.present();
         }
     }
 

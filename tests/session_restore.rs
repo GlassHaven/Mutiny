@@ -538,3 +538,98 @@ fn explicit_save_with_two_windows_survives_closing_windows_one_by_one() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn window_state_and_tab_groups_survive_session_save_and_restore() {
+    let dir = std::env::temp_dir().join(format!("mutiny-winstate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let session_file = dir.join("session.json");
+
+    let first = controller(&dir, &session_file);
+    let (w1, t1, _p1) = first.create_window(None).expect("w1");
+    let (_, t2, _) = first.create_tab(Some(w1), None).expect("w1 tab2");
+    assert!(first.group_tabs(t2, t1, "Cluster"));
+    let (w2, _t3, _p3) = first.create_window(None).expect("w2");
+
+    // Populate distinct window states (size, maximized, fullscreen, zoom) and
+    // focus w1 so active_window is preserved too.
+    {
+        let mut ws = first.workspace.borrow_mut();
+        ws.window_mut(w1).unwrap().window_state = mutiny::topology::SavedWindowGeometry {
+            width: Some(1280),
+            height: Some(820),
+            maximized: true,
+            fullscreen: false,
+            zoom_delta_pt: 0,
+        };
+        ws.window_mut(w2).unwrap().window_state = mutiny::topology::SavedWindowGeometry {
+            width: Some(960),
+            height: Some(640),
+            maximized: false,
+            fullscreen: true,
+            zoom_delta_pt: 0,
+        };
+        ws.set_active_window(w1);
+    }
+    first.zoom_window(w1, 2);
+    first.zoom_window(w2, -1);
+    first.save_session_explicit().expect("save");
+
+    let saved = mutiny::session::load(&session_file)
+        .expect("load")
+        .expect("saved bundle");
+    assert_eq!(saved.active_window, Some(w1));
+    assert_eq!(
+        saved.windows[0].window_state,
+        mutiny::topology::SavedWindowGeometry {
+            width: Some(1280),
+            height: Some(820),
+            maximized: true,
+            fullscreen: false,
+            zoom_delta_pt: 2,
+        }
+    );
+    assert_eq!(
+        saved.windows[1].window_state,
+        mutiny::topology::SavedWindowGeometry {
+            width: Some(960),
+            height: Some(640),
+            maximized: false,
+            fullscreen: true,
+            zoom_delta_pt: -1,
+        }
+    );
+    assert_eq!(saved.windows[0].tabs[0].group.as_deref(), Some("Cluster"));
+    assert_eq!(saved.windows[0].tabs[1].group.as_deref(), Some("Cluster"));
+
+    // Restore into a fresh controller and verify window states, zoom deltas,
+    // active window, and tab groups all round-trip.
+    let second = controller(&dir, &session_file);
+    assert_eq!(second.restore_session_from_file().unwrap(), Some(3));
+    assert_eq!(second.workspace.borrow().active_window_id(), Some(w1));
+    assert_eq!(
+        second.workspace.borrow().window(w1).unwrap().window_state,
+        saved.windows[0].window_state
+    );
+    assert_eq!(
+        second.workspace.borrow().window(w2).unwrap().window_state,
+        saved.windows[1].window_state
+    );
+    assert_eq!(
+        second.effective_font_size_for_window(Some(w1)),
+        second.config_ref().font_size + 2
+    );
+    assert_eq!(
+        second.effective_font_size_for_window(Some(w2)),
+        second.config_ref().font_size - 1
+    );
+    assert_eq!(
+        second.workspace.borrow().window(w1).unwrap().tabs[0]
+            .group
+            .as_deref(),
+        Some("Cluster")
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
