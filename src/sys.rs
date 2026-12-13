@@ -896,3 +896,50 @@ pub fn pty_foreground_argv(pty_fd: i32) -> Option<Vec<String>> {
         None
     }
 }
+
+/// Resolves the slave TTY device path (e.g. `/dev/pts/2` on Linux or
+/// `/dev/ttys003` on macOS) for a PTY master file descriptor without using
+/// non-reentrant `ptsname`. Used to match open panes against `tmux list-clients`
+/// `#{client_tty}` so externally renamed sessions update automatically.
+#[cfg(unix)]
+pub fn pty_slave_name(master_fd: i32) -> Option<String> {
+    if master_fd < 0 {
+        return None;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let mut pty_num: libc::c_uint = 0;
+        let rc = unsafe { libc::ioctl(master_fd, libc::TIOCGPTN, &mut pty_num) };
+        if rc == 0 {
+            Some(format!("/dev/pts/{pty_num}"))
+        } else {
+            None
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut buf = [0u8; 128];
+        let rc = unsafe { libc::ioctl(master_fd, libc::TIOCPTYGNAME, buf.as_mut_ptr()) };
+        if rc == 0 {
+            let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+            let path = std::str::from_utf8(&buf[..nul]).ok()?;
+            if path.starts_with('/') {
+                return Some(path.to_owned());
+            }
+        }
+        None
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = master_fd;
+        None
+    }
+}
+
+#[cfg(not(unix))]
+pub fn pty_slave_name(_master_fd: i32) -> Option<String> {
+    None
+}

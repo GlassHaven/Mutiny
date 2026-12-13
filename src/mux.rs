@@ -395,6 +395,50 @@ fn tmux_socket_args(opts: &MuxOptions) -> Vec<String> {
     }
 }
 
+/// Format string for `tmux list-clients -F`, pairing each attached client's
+/// slave TTY path with its live session name so Mutiny can follow external
+/// `tmux rename-session` and `switch-client` changes.
+pub const TMUX_CLIENTS_FORMAT: &str = "#{client_tty}\t#{session_name}";
+
+/// Inner `tmux list-clients` argv for local client-to-session reconciliation.
+pub fn tmux_list_clients_argv(opts: &MuxOptions) -> Vec<String> {
+    let mut argv = tmux_socket_args(opts);
+    argv.push(String::from("list-clients"));
+    argv.push(String::from("-F"));
+    argv.push(String::from(TMUX_CLIENTS_FORMAT));
+    argv
+}
+
+/// Parses `tmux list-clients -F '#{client_tty}\t#{session_name}'` output into a
+/// `client_tty -> session_name` map. Requires exactly two tab-separated fields
+/// and an absolute TTY device path so unrelated output (such as test stubs that
+/// only emit `list-sessions` rows) is safely ignored.
+pub fn parse_tmux_clients(stdout: &str) -> std::collections::HashMap<String, String> {
+    let mut map = std::collections::HashMap::new();
+    for line in stdout.lines() {
+        let mut parts = line.split('\t');
+        let Some(tty) = parts.next() else {
+            continue;
+        };
+        let Some(raw_name) = parts.next() else {
+            continue;
+        };
+        if parts.next().is_some() {
+            continue;
+        }
+        let tty = tty.trim();
+        if !tty.starts_with('/') || tty.chars().any(char::is_control) {
+            continue;
+        }
+        let name = sanitize_text(raw_name, 64);
+        if name.is_empty() {
+            continue;
+        }
+        map.insert(tty.to_owned(), name);
+    }
+    map
+}
+
 /// Inner listing argv, before any remote wrapping.
 pub fn discovery_argv(kind: MuxKind, opts: &MuxOptions) -> Vec<String> {
     match kind {
@@ -1326,5 +1370,29 @@ mod tests {
         );
         assert_eq!(detect_mux_from_text("bash"), None);
         assert_eq!(detect_mux_from_text("ian@workstation:~/Code/mutiny"), None);
+    }
+
+    #[test]
+    fn parse_tmux_clients_maps_ttys_and_ignores_list_sessions_rows() {
+        let out = "/dev/pts/2\taskel\n/dev/pts/3\thaven\nalpha\t1\t0\t1\t/x\nnot-a-tty\tfoo\n/dev/pts/4\t\n";
+        let clients = parse_tmux_clients(out);
+        assert_eq!(clients.len(), 2);
+        assert_eq!(clients.get("/dev/pts/2").map(String::as_str), Some("askel"));
+        assert_eq!(clients.get("/dev/pts/3").map(String::as_str), Some("haven"));
+
+        let opts = MuxOptions {
+            tmux_socket: Some(String::from("/tmp/test.sock")),
+            ..MuxOptions::default()
+        };
+        assert_eq!(
+            tmux_list_clients_argv(&opts),
+            vec![
+                "-S",
+                "/tmp/test.sock",
+                "list-clients",
+                "-F",
+                TMUX_CLIENTS_FORMAT
+            ]
+        );
     }
 }

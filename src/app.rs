@@ -154,6 +154,17 @@ struct PendingDiscovery {
     killed: bool,
 }
 
+/// Non-blocking `tmux list-clients` probe mapping attached client slave TTYs
+/// to their live tmux session names so tabs follow external renames and
+/// `switch-client`.
+struct PendingClientProbe {
+    child: std::process::Child,
+    out: Vec<u8>,
+    err: Vec<u8>,
+    deadline: Instant,
+    killed: bool,
+}
+
 /// One relay carrier for an HTTP peer token. The identity is assigned when the
 /// operator configures or pairs the peer, not by anything the remote client sends.
 struct HttpPeerCarrier {
@@ -341,6 +352,9 @@ pub struct AppController {
     next_peer_sock_seq: Cell<usize>,
     discovery_jobs: RefCell<Vec<PendingDiscovery>>,
     discovery_queue: RefCell<VecDeque<(Option<String>, MuxKind)>>,
+    local_tmux_client_probe: RefCell<Option<PendingClientProbe>>,
+    local_tmux_clients: RefCell<HashMap<String, String>>,
+    last_client_probe_started: Cell<Option<Instant>>,
     session_cache: RefCell<MuxInventory>,
     /// Bumped whenever the cache changes, so the picker refreshes on change
     /// rather than every 4 ms tick.
@@ -531,6 +545,9 @@ impl AppController {
             next_peer_sock_seq: Cell::new(1000),
             discovery_jobs: RefCell::new(Vec::new()),
             discovery_queue: RefCell::new(VecDeque::new()),
+            local_tmux_client_probe: RefCell::new(None),
+            local_tmux_clients: RefCell::new(HashMap::new()),
+            last_client_probe_started: Cell::new(None),
             session_cache: RefCell::new(MuxInventory::default()),
             cache_gen: Cell::new(0),
             pending_session_reply: RefCell::new(None),
@@ -2635,6 +2652,15 @@ impl AppController {
         if let Some(mref) = eng.mux_session() {
             return Ok(Some(mref.clone()));
         }
+        if let Some(tty) = eng.pty_raw_fd().and_then(crate::sys::pty_slave_name)
+            && let Some(live_name) = self.local_tmux_clients.borrow().get(&tty)
+        {
+            return Ok(Some(mux::MuxSessionRef {
+                kind: MuxKind::Tmux,
+                name: live_name.clone(),
+                host: None,
+            }));
+        }
         if let Some((kind, name)) = eng.pty_raw_fd().and_then(mux::detect_foreground_mux_on_pty) {
             return Ok(Some(mux::MuxSessionRef {
                 kind,
@@ -3857,6 +3883,7 @@ impl AppController {
             }
         }
         self.bump_cache_gen();
+        let includes_local = targets.iter().any(|t| t.is_none());
         {
             let mut queue = self.discovery_queue.borrow_mut();
             queue.clear();
@@ -3869,6 +3896,9 @@ impl AppController {
         *self.pending_session_reply.borrow_mut() = stream;
         self.last_discovery_started.set(Some(Instant::now()));
         self.discovery_deadline.set(Some(Instant::now() + timeout));
+        if includes_local {
+            self.start_local_tmux_client_probe(true);
+        }
         self.start_queued_discoveries();
         // Every program may have failed to spawn synchronously (not installed),
         // in which case the pass is already over and no tick will complete it.
@@ -3991,8 +4021,155 @@ impl AppController {
         })
     }
 
+    /// Triggers a throttled local `tmux list-clients` check when a window gains
+    /// focus so external `tmux rename-session` changes appear immediately rather
+    /// than waiting for the next periodic refresh interval.
+    pub fn poll_local_tmux_clients_if_due(&self) {
+        if self.config.borrow().session_refresh_interval_s == 0 {
+            return;
+        }
+        self.start_local_tmux_client_probe(false);
+    }
+
+    fn start_local_tmux_client_probe(&self, force: bool) {
+        #[cfg(not(unix))]
+        {
+            let _ = force;
+            return;
+        }
+        #[cfg(unix)]
+        {
+            if self.local_tmux_client_probe.borrow().is_some() {
+                return;
+            }
+            if !force
+                && self
+                    .last_client_probe_started
+                    .get()
+                    .is_some_and(|at| at.elapsed() < Duration::from_secs(2))
+            {
+                return;
+            }
+            let has_local_pty = {
+                let ws = self.workspace.borrow();
+                ws.pane_ids()
+                    .into_iter()
+                    .any(|pid| ws.pane(pid).and_then(|e| e.pty_raw_fd()).is_some())
+            };
+            if !has_local_pty {
+                return;
+            }
+            let opts = self.config.borrow().sessions.clone();
+            let program = mux::local_program(MuxKind::Tmux, &opts);
+            let argv = mux::tmux_list_clients_argv(&opts);
+            let Ok(child) = Command::new(&program)
+                .args(&argv)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+            else {
+                return;
+            };
+            if let Some(out) = child.stdout.as_ref() {
+                crate::sys::set_child_pipe_nonblocking(out);
+            }
+            if let Some(err) = child.stderr.as_ref() {
+                crate::sys::set_child_pipe_nonblocking(err);
+            }
+            let now = Instant::now();
+            self.last_client_probe_started.set(Some(now));
+            let timeout = Duration::from_millis(self.config.borrow().discovery_timeout_ms);
+            *self.local_tmux_client_probe.borrow_mut() = Some(PendingClientProbe {
+                child,
+                out: Vec::new(),
+                err: Vec::new(),
+                deadline: now + timeout,
+                killed: false,
+            });
+        }
+    }
+
+    fn advance_local_tmux_client_probe(&self) {
+        let finished: Option<(bool, String)> = {
+            let mut slot = self.local_tmux_client_probe.borrow_mut();
+            let Some(job) = slot.as_mut() else {
+                return;
+            };
+            let mut budget = DISCOVERY_BYTES_PER_TICK;
+            if let Some(out) = job.child.stdout.as_mut() {
+                drain_bounded(out, &mut job.out, &mut budget);
+            }
+            if let Some(err) = job.child.stderr.as_mut() {
+                drain_bounded(err, &mut job.err, &mut budget);
+            }
+            if !job.killed && Instant::now() >= job.deadline {
+                let _ = job.child.kill();
+                job.killed = true;
+            }
+            match job.child.try_wait() {
+                Ok(Some(status)) => {
+                    let ok = !job.killed && status.success();
+                    let stdout = String::from_utf8_lossy(&job.out).into_owned();
+                    *slot = None;
+                    Some((ok, stdout))
+                }
+                Ok(None) => None,
+                Err(_) => {
+                    *slot = None;
+                    None
+                }
+            }
+        };
+
+        let Some((true, stdout)) = finished else {
+            return;
+        };
+        let clients = mux::parse_tmux_clients(&stdout);
+        *self.local_tmux_clients.borrow_mut() = clients.clone();
+        if self.reconcile_local_tmux_client_names(&clients) {
+            self.refresh_all_window_chromes();
+            self.refresh_session_pickers();
+        }
+    }
+
+    /// Updates local tmux-backed panes whose attached tmux client now belongs
+    /// to a differently named session (for example after an external
+    /// `tmux rename-session` or `tmux switch-client`).
+    fn reconcile_local_tmux_client_names(&self, clients: &HashMap<String, String>) -> bool {
+        if clients.is_empty() {
+            return false;
+        }
+        let mut changed = false;
+        let mut ws = self.workspace.borrow_mut();
+        for pid in ws.pane_ids() {
+            let Some(eng) = ws.pane_mut(pid) else {
+                continue;
+            };
+            let Some(tty) = eng.pty_raw_fd().and_then(crate::sys::pty_slave_name) else {
+                continue;
+            };
+            let Some(live_name) = clients.get(&tty) else {
+                continue;
+            };
+            let should_update = eng.mux_session().is_some_and(|m| {
+                m.kind == MuxKind::Tmux && m.host.is_none() && m.name != *live_name
+            });
+            if should_update {
+                eng.set_mux_session(Some(mux::MuxSessionRef {
+                    kind: MuxKind::Tmux,
+                    name: live_name.clone(),
+                    host: None,
+                }));
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// Polls discovery children without blocking. Called from `poll_once`.
     fn advance_discoveries(self: &Rc<Self>) {
+        self.advance_local_tmux_client_probe();
         if self.discovery_jobs.borrow().is_empty() && self.discovery_queue.borrow().is_empty() {
             self.complete_discovery_pass();
             return;

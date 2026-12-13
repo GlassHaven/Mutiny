@@ -589,6 +589,7 @@ impl MutinyWindow {
                 if win.is_active() {
                     ctrl.workspace.borrow_mut().set_active_window(window_id);
                     ctrl.poll_haven_peers_now();
+                    ctrl.poll_local_tmux_clients_if_due();
                 }
                 ctrl.sync_shade_poll_state();
             }

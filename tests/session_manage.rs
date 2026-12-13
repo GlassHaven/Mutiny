@@ -640,3 +640,74 @@ fn collision_in_new_or_rename_session_surfaces_notice_and_local_exists_detects()
 
     ctrl.shutdown_ipc();
 }
+
+#[test]
+fn external_tmux_rename_updates_attached_pane_automatically() {
+    let Some(tmux) = find_tmux() else {
+        eprintln!("skipping: tmux not installed (CI installs it)");
+        return;
+    };
+    let env = Env::new("ext-rename", tmux, "tmux");
+    assert!(
+        env.tmux(&["new-session", "-d", "-s", "meta"])
+            .status
+            .success()
+    );
+    let ctrl = env.controller();
+    ctrl.create_window(None).expect("window");
+    let (_w, _t, pid) = ctrl
+        .open_session(MuxKind::Tmux, "meta", None, SessionMode::Tab, None, None)
+        .expect("attach meta");
+    pump(&ctrl, 1200);
+    assert_eq!(
+        ctrl.workspace
+            .borrow()
+            .pane(pid)
+            .and_then(|e| e.mux_session())
+            .map(|m| m.name.as_str()),
+        Some("meta")
+    );
+
+    // Rename the tmux session outside Mutiny (e.g. from another terminal or
+    // client). The next local discovery pass must reconcile the pane's attached
+    // session name automatically via `tmux list-clients`.
+    assert!(
+        env.tmux(&["rename-session", "-t", "meta", "askel"])
+            .status
+            .success()
+    );
+    ctrl.begin_discovery(vec![None], true, None);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        ctrl.poll_once();
+        if ctrl
+            .workspace
+            .borrow()
+            .pane(pid)
+            .and_then(|e| e.mux_session())
+            .map(|m| m.name.as_str())
+            == Some("askel")
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        ctrl.workspace
+            .borrow()
+            .pane(pid)
+            .and_then(|e| e.mux_session())
+            .map(|m| m.name.as_str()),
+        Some("askel"),
+        "attached pane mux_session must follow external tmux rename"
+    );
+    assert_eq!(
+        ctrl.detect_pane_mux_backing(pid)
+            .expect("detect")
+            .map(|m| m.name),
+        Some(String::from("askel")),
+        "detect_pane_mux_backing must reflect the renamed session"
+    );
+
+    ctrl.shutdown_ipc();
+}
