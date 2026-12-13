@@ -779,6 +779,7 @@ pub fn parse_session_target(target: &str) -> Option<(crate::mux::MuxKind, Option
 /// outside `ACTIONS`: the target is a tab, not a keybind-able verb.
 pub const CLOSE_TAB_TARGET: &str = "win.close-tab-target";
 pub const DETACH_TAB_TARGET: &str = "win.detach-tab-target";
+pub const UNGROUP_TAB_TARGET: &str = "win.ungroup-tab-target";
 pub const RENAME_TAB_TARGET: &str = "win.rename-session-tab";
 pub const COPY_NAME_TAB_TARGET: &str = "win.copy-session-name-tab";
 pub const HANDOFF_TAB_TARGET: &str = "win.handoff-session-tab";
@@ -789,6 +790,10 @@ pub const END_TAB_TARGET: &str = "win.end-session-tab";
 /// or copy otherwise. Killing a session is deliberately absent: the menu closes
 /// the tab, never the session.
 pub fn build_tab_menu_model(attached: bool, tab: u64) -> gio::Menu {
+    build_tab_menu_model_for_tab(attached, false, tab)
+}
+
+pub fn build_tab_menu_model_for_tab(attached: bool, grouped: bool, tab: u64) -> gio::Menu {
     let menu = gio::Menu::new();
     // A parameterised action needs its target ON THE ITEM, not just the action
     // name: without it GTK renders the item insensitive and it cannot fire.
@@ -829,6 +834,13 @@ pub fn build_tab_menu_model(attached: bool, tab: u64) -> gio::Menu {
         crate::i18n::tr("menu_close_tab")
     };
     targeted(&views, close_label, CLOSE_TAB_TARGET);
+    if grouped {
+        targeted(
+            &views,
+            crate::i18n::tr("menu_tab_remove_from_group"),
+            UNGROUP_TAB_TARGET,
+        );
+    }
     // Not "Detach": to a tmux user that means detaching a CLIENT, while this
     // moves a pane to another window.
     targeted(

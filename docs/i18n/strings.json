@@ -151,6 +151,44 @@
      }
     },
     {
+     "name": "menu_group_rename",
+     "en": "Rename Group…",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "إعادة تسمية المجموعة…",
+      "bn": "গ্রুপের নাম পরিবর্তন…",
+      "de": "Gruppe umbenennen…",
+      "es": "Renombrar grupo…",
+      "fr": "Renommer le groupe…",
+      "hi": "समूह का नाम बदलें…",
+      "ja": "グループ名を変更…",
+      "ko": "그룹 이름 변경…",
+      "pt": "Renomear grupo…",
+      "ru": "Переименовать группу…",
+      "zh": "重命名分组…"
+     }
+    },
+    {
+     "name": "menu_group_ungroup_all",
+     "en": "Ungroup All",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "فك تجميع الكل",
+      "bn": "সব আনগ্রুপ করুন",
+      "de": "Gruppe auflösen",
+      "es": "Desagrupar todo",
+      "fr": "Tout dégrouper",
+      "hi": "सभी को अलग करें",
+      "ja": "グループを解除",
+      "ko": "그룹 해제",
+      "pt": "Desagrupar tudo",
+      "ru": "Разгруппировать все",
+      "zh": "取消全部分组"
+     }
+    },
+    {
      "name": "menu_haven",
      "en": "_Haven",
      "comment": "Menus",
@@ -359,6 +397,25 @@
       "pt": "Mover para nova janela",
       "ru": "Переместить в новое окно",
       "zh": "移动到新窗口"
+     }
+    },
+    {
+     "name": "menu_tab_remove_from_group",
+     "en": "Remove from Group",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "إزالة من المجموعة",
+      "bn": "গ্রুপ থেকে সরান",
+      "de": "Aus Gruppe entfernen",
+      "es": "Quitar del grupo",
+      "fr": "Retirer du groupe",
+      "hi": "समूह से हटाएँ",
+      "ja": "グループから外す",
+      "ko": "그룹에서 제거",
+      "pt": "Remover do grupo",
+      "ru": "Убрать из группы",
+      "zh": "从分组中移除"
      }
     },
     {
@@ -2407,6 +2464,44 @@
      }
     },
     {
+     "name": "dialog_group_tabs_prompt",
+     "en": "Name for this session group:",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "اسم مجموعة الجلسات هذه:",
+      "bn": "এই সেশন গ্রুপের নাম:",
+      "de": "Name für diese Sitzungsgruppe:",
+      "es": "Nombre para este grupo de sesiones:",
+      "fr": "Nom de ce groupe de sessions :",
+      "hi": "इस सत्र समूह का नाम:",
+      "ja": "このセッショングループの名前:",
+      "ko": "이 세션 그룹의 이름:",
+      "pt": "Nome para este grupo de sessões:",
+      "ru": "Название группы сессий:",
+      "zh": "此会话组的名称："
+     }
+    },
+    {
+     "name": "dialog_group_tabs_title",
+     "en": "Group Sessions",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "تجميع الجلسات",
+      "bn": "সেশন গ্রুপ করুন",
+      "de": "Sitzungen gruppieren",
+      "es": "Agrupar sesiones",
+      "fr": "Grouper les sessions",
+      "hi": "सत्र समूहित करें",
+      "ja": "セッションをグループ化",
+      "ko": "세션 그룹화",
+      "pt": "Agrupar sessões",
+      "ru": "Сгруппировать сессии",
+      "zh": "分组会话"
+     }
+    },
+    {
      "name": "dialog_new_session_error",
      "en": "failed to create session: {err}",
      "comment": "Session Dialogs",
@@ -2524,6 +2619,46 @@
       "pt": "falha ao renomear sessão: {err}",
       "ru": "не удалось переименовать сессию: {err}",
       "zh": "重命名会话失败：{err}"
+     }
+    },
+    {
+     "name": "dialog_rename_group_prompt",
+     "en": "New name for group \"{name}\":",
+     "comment": "Session Dialogs",
+     "args": [
+      "{name}"
+     ],
+     "t": {
+      "ar": "الاسم الجديد للمجموعة \"{name}\":",
+      "bn": "\"{name}\" গ্রুপের নতুন নাম:",
+      "de": "Neuer Name für Gruppe „{name}“:",
+      "es": "Nuevo nombre para el grupo «{name}»:",
+      "fr": "Nouveau nom pour le groupe « {name} » :",
+      "hi": "समूह \"{name}\" का नया नाम:",
+      "ja": "グループ「{name}」の新しい名前:",
+      "ko": "그룹 \"{name}\"의 새 이름:",
+      "pt": "Novo nome para o grupo \"{name}\":",
+      "ru": "Новое название группы «{name}»:",
+      "zh": "分组“{name}”的新名称："
+     }
+    },
+    {
+     "name": "dialog_rename_group_title",
+     "en": "Rename Group",
+     "comment": "Session Dialogs",
+     "args": [],
+     "t": {
+      "ar": "إعادة تسمية المجموعة",
+      "bn": "গ্রুপের নাম পরিবর্তন",
+      "de": "Gruppe umbenennen",
+      "es": "Renombrar grupo",
+      "fr": "Renommer le groupe",
+      "hi": "समूह का नाम बदलें",
+      "ja": "グループ名を変更",
+      "ko": "그룹 이름 변경",
+      "pt": "Renomear grupo",
+      "ru": "Переименовать группу",
+      "zh": "重命名分组"
      }
     },
     {

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -280,6 +280,60 @@ pub struct TabModel {
     pub id: TabId,
     pub root: SplitNode,
     pub active_pane: PaneId,
+    /// Optional user-assigned tab group name. Tabs sharing a group name inside
+    /// a window render as a single dropdown chip in the tab bar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+}
+
+/// Top-level visual entry in a window's session tab bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TabBarItem {
+    Single {
+        tab_id: TabId,
+        tab_idx: usize,
+    },
+    Group {
+        name: String,
+        tab_ids: Vec<TabId>,
+        first_tab_idx: usize,
+        last_tab_idx: usize,
+    },
+}
+
+/// Sanitizes a user-provided tab group name (strips control characters, trims
+/// whitespace, caps at 48 chars). Returns `None` if empty.
+pub fn sanitize_group_name(raw: &str) -> Option<String> {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(48)
+        .collect();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
+/// Clears `group` on any lone remaining tab whose group dropped below 2 tabs.
+fn dissolve_singleton_groups(win: &mut WindowModel) {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for tab in &win.tabs {
+        if let Some(g) = &tab.group {
+            *counts.entry(g.clone()).or_insert(0) += 1;
+        }
+    }
+    for tab in &mut win.tabs {
+        if let Some(g) = &tab.group
+            && counts.get(g).copied().unwrap_or(0) < 2
+        {
+            tab.group = None;
+        }
+    }
 }
 
 const fn default_true() -> bool {
@@ -305,6 +359,50 @@ pub struct WindowModel {
 impl WindowModel {
     pub fn active_tab_ref(&self) -> Option<&TabModel> {
         self.tabs.iter().find(|t| t.id == self.active_tab)
+    }
+
+    /// Groups tabs sharing the same group name into top-level tab-bar items
+    /// (ordered by each group's first tab occurrence).
+    pub fn tab_bar_items(&self) -> Vec<TabBarItem> {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for tab in &self.tabs {
+            if let Some(g) = tab.group.as_deref() {
+                *counts.entry(g).or_insert(0) += 1;
+            }
+        }
+        let mut items: Vec<TabBarItem> = Vec::new();
+        let mut group_pos: HashMap<&str, usize> = HashMap::new();
+        for (idx, tab) in self.tabs.iter().enumerate() {
+            if let Some(g) = tab.group.as_deref()
+                && counts.get(g).copied().unwrap_or(0) >= 2
+            {
+                if let Some(&pos) = group_pos.get(g) {
+                    if let TabBarItem::Group {
+                        tab_ids,
+                        last_tab_idx,
+                        ..
+                    } = &mut items[pos]
+                    {
+                        tab_ids.push(tab.id);
+                        *last_tab_idx = idx;
+                    }
+                } else {
+                    group_pos.insert(g, items.len());
+                    items.push(TabBarItem::Group {
+                        name: g.to_owned(),
+                        tab_ids: vec![tab.id],
+                        first_tab_idx: idx,
+                        last_tab_idx: idx,
+                    });
+                }
+            } else {
+                items.push(TabBarItem::Single {
+                    tab_id: tab.id,
+                    tab_idx: idx,
+                });
+            }
+        }
+        items
     }
 
     pub fn active_tab_mut(&mut self) -> Option<&mut TabModel> {
@@ -535,6 +633,7 @@ impl Workspace {
             id: tab_id,
             root: SplitNode::Leaf(pane_id),
             active_pane: pane_id,
+            group: None,
         };
         let win = WindowModel {
             id: win_id,
@@ -568,6 +667,7 @@ impl Workspace {
                 id: tab_id,
                 root,
                 active_pane: first_pane,
+                group: None,
             }],
             active_tab: tab_id,
             menubar_visible,
@@ -594,6 +694,7 @@ impl Workspace {
             id: tab_id,
             root: SplitNode::Leaf(pane_id),
             active_pane: pane_id,
+            group: None,
         });
         win.active_tab = tab_id;
         self.active_window = Some(win_id);
@@ -682,6 +783,7 @@ impl Workspace {
                 id: new_tab_id,
                 root: SplitNode::Leaf(pane_id),
                 active_pane: pane_id,
+                group: None,
             }],
             active_tab: new_tab_id,
             menubar_visible,
@@ -825,6 +927,7 @@ impl Workspace {
                 id: new_tab_id,
                 root: SplitNode::Leaf(pane_id),
                 active_pane: pane_id,
+                group: None,
             },
         );
         dst_win.active_tab = new_tab_id;
@@ -930,9 +1033,12 @@ impl Workspace {
         let moved_tab = self.windows[src_win_idx].tabs.remove(src_tab_pos);
         if self.windows[src_win_idx].tabs.is_empty() {
             self.windows.remove(src_win_idx);
-        } else if self.windows[src_win_idx].active_tab == src_tab_id {
-            let next_idx = src_tab_pos.min(self.windows[src_win_idx].tabs.len() - 1);
-            self.windows[src_win_idx].active_tab = self.windows[src_win_idx].tabs[next_idx].id;
+        } else {
+            dissolve_singleton_groups(&mut self.windows[src_win_idx]);
+            if self.windows[src_win_idx].active_tab == src_tab_id {
+                let next_idx = src_tab_pos.min(self.windows[src_win_idx].tabs.len() - 1);
+                self.windows[src_win_idx].active_tab = self.windows[src_win_idx].tabs[next_idx].id;
+            }
         }
 
         let dst_win = self.window_mut(dst_win_id).unwrap();
@@ -1032,12 +1138,16 @@ impl Workspace {
             return Err(TopologyError::AlreadyStandaloneWindow(pid));
         }
 
-        let moved_tab = self.windows[src_win_idx].tabs.remove(src_tab_pos);
+        let mut moved_tab = self.windows[src_win_idx].tabs.remove(src_tab_pos);
+        moved_tab.group = None;
         if self.windows[src_win_idx].tabs.is_empty() {
             self.windows.remove(src_win_idx);
-        } else if self.windows[src_win_idx].active_tab == tab_id {
-            let next_idx = src_tab_pos.min(self.windows[src_win_idx].tabs.len() - 1);
-            self.windows[src_win_idx].active_tab = self.windows[src_win_idx].tabs[next_idx].id;
+        } else {
+            dissolve_singleton_groups(&mut self.windows[src_win_idx]);
+            if self.windows[src_win_idx].active_tab == tab_id {
+                let next_idx = src_tab_pos.min(self.windows[src_win_idx].tabs.len() - 1);
+                self.windows[src_win_idx].active_tab = self.windows[src_win_idx].tabs[next_idx].id;
+            }
         }
 
         let dst_win = self
@@ -1048,6 +1158,359 @@ impl Workspace {
         dst_win.active_tab = tab_id;
         self.active_window = Some(dst_win_id);
         Ok(src_win_id)
+    }
+
+    /// Moves `tab_id` into `dst_win_id` at the gap index `insert_before_idx`
+    /// (`0` = before the first tab, `len` = after the last tab). Ungroups the
+    /// moved tab so dragging a grouped tab between top-level tabs pops it out
+    /// cleanly, dissolving any singleton group left behind.
+    pub fn move_tab_to_slot(
+        &mut self,
+        tab_id: TabId,
+        dst_win_id: WindowId,
+        insert_before_idx: usize,
+    ) -> Result<WindowId, TopologyError> {
+        let Some((src_win_idx, src_tab_pos)) =
+            self.windows.iter().enumerate().find_map(|(wi, w)| {
+                w.tabs
+                    .iter()
+                    .position(|t| t.id == tab_id)
+                    .map(|ti| (wi, ti))
+            })
+        else {
+            return Err(TopologyError::TabNotFound(tab_id));
+        };
+        let Some(dst_is_quick) = self.window(dst_win_id).map(|w| w.quick) else {
+            return Err(TopologyError::WindowNotFound(dst_win_id));
+        };
+
+        let src_win_id = self.windows[src_win_idx].id;
+        if src_win_id == dst_win_id {
+            let win = &mut self.windows[src_win_idx];
+            let mut tab = win.tabs.remove(src_tab_pos);
+            tab.group = None;
+            let adjusted = if src_tab_pos < insert_before_idx {
+                insert_before_idx.saturating_sub(1)
+            } else {
+                insert_before_idx
+            };
+            let target = adjusted.min(win.tabs.len());
+            win.tabs.insert(target, tab);
+            dissolve_singleton_groups(win);
+            win.active_tab = tab_id;
+            self.active_window = Some(dst_win_id);
+            return Ok(src_win_id);
+        }
+
+        if dst_is_quick {
+            return Err(TopologyError::WindowNotFound(dst_win_id));
+        }
+        if self.windows[src_win_idx].quick && self.windows[src_win_idx].tabs.len() == 1 {
+            let pid = self.windows[src_win_idx].tabs[0].active_pane;
+            return Err(TopologyError::AlreadyStandaloneWindow(pid));
+        }
+
+        let mut moved_tab = self.windows[src_win_idx].tabs.remove(src_tab_pos);
+        moved_tab.group = None;
+        if self.windows[src_win_idx].tabs.is_empty() {
+            self.windows.remove(src_win_idx);
+        } else {
+            dissolve_singleton_groups(&mut self.windows[src_win_idx]);
+            if self.windows[src_win_idx].active_tab == tab_id {
+                let next_idx = src_tab_pos.min(self.windows[src_win_idx].tabs.len() - 1);
+                self.windows[src_win_idx].active_tab = self.windows[src_win_idx].tabs[next_idx].id;
+            }
+        }
+
+        let dst_win = self
+            .window_mut(dst_win_id)
+            .expect("dst_win_id verified above");
+        let insert_at = insert_before_idx.min(dst_win.tabs.len());
+        dst_win.tabs.insert(insert_at, moved_tab);
+        dst_win.active_tab = tab_id;
+        self.active_window = Some(dst_win_id);
+        Ok(src_win_id)
+    }
+
+    /// Groups `dragged_tab` with `target_tab` under `group_name`, moving
+    /// `dragged_tab` adjacent to `target_tab` (or the end of `target_tab`'s
+    /// existing group). Returns `(src_win_id, dst_win_id)`.
+    pub fn group_tabs(
+        &mut self,
+        dragged_tab: TabId,
+        target_tab: TabId,
+        group_name: &str,
+    ) -> Result<(WindowId, WindowId), TopologyError> {
+        if dragged_tab == target_tab {
+            return Err(TopologyError::TabNotFound(dragged_tab));
+        }
+        let Some(clean_name) = sanitize_group_name(group_name) else {
+            return Err(TopologyError::TabNotFound(dragged_tab));
+        };
+        let Some((src_win_idx, src_tab_pos)) =
+            self.windows.iter().enumerate().find_map(|(wi, w)| {
+                w.tabs
+                    .iter()
+                    .position(|t| t.id == dragged_tab)
+                    .map(|ti| (wi, ti))
+            })
+        else {
+            return Err(TopologyError::TabNotFound(dragged_tab));
+        };
+        let Some(dst_win_id) = self
+            .windows
+            .iter()
+            .find(|w| w.tabs.iter().any(|t| t.id == target_tab))
+            .map(|w| w.id)
+        else {
+            return Err(TopologyError::TabNotFound(target_tab));
+        };
+        let src_win_id = self.windows[src_win_idx].id;
+        if self.window(dst_win_id).is_some_and(|w| w.quick) && src_win_id != dst_win_id {
+            return Err(TopologyError::WindowNotFound(dst_win_id));
+        }
+        if self.windows[src_win_idx].quick
+            && src_win_id != dst_win_id
+            && self.windows[src_win_idx].tabs.len() == 1
+        {
+            let pid = self.windows[src_win_idx].tabs[0].active_pane;
+            return Err(TopologyError::AlreadyStandaloneWindow(pid));
+        }
+
+        let mut moved_tab = self.windows[src_win_idx].tabs.remove(src_tab_pos);
+        if self.windows[src_win_idx].tabs.is_empty() {
+            self.windows.remove(src_win_idx);
+        } else {
+            if src_win_id != dst_win_id {
+                dissolve_singleton_groups(&mut self.windows[src_win_idx]);
+            }
+            if self.windows[src_win_idx].active_tab == dragged_tab {
+                let next_idx = src_tab_pos.min(self.windows[src_win_idx].tabs.len() - 1);
+                self.windows[src_win_idx].active_tab = self.windows[src_win_idx].tabs[next_idx].id;
+            }
+        }
+
+        let dst_win = self
+            .window_mut(dst_win_id)
+            .expect("dst_win_id verified above");
+        let target_pos = dst_win
+            .tabs
+            .iter()
+            .position(|t| t.id == target_tab)
+            .expect("target_tab verified above");
+        let existing_target_group = dst_win.tabs[target_pos].group.clone();
+        let final_group = existing_target_group.unwrap_or(clean_name);
+
+        // Ensure target belongs to `final_group` and find the last contiguous
+        // member so the group stays packed together.
+        dst_win.tabs[target_pos].group = Some(final_group.clone());
+        let insert_at = dst_win
+            .tabs
+            .iter()
+            .rposition(|t| t.group.as_deref() == Some(final_group.as_str()))
+            .map_or(target_pos + 1, |i| i + 1);
+        moved_tab.group = Some(final_group);
+        dst_win.tabs.insert(insert_at, moved_tab);
+        dissolve_singleton_groups(dst_win);
+        dst_win.active_tab = dragged_tab;
+        self.active_window = Some(dst_win_id);
+        Ok((src_win_id, dst_win_id))
+    }
+
+    /// Splits a pane out into a fresh tab grouped with `target_tab`.
+    pub fn move_pane_to_group(
+        &mut self,
+        pane_id: PaneId,
+        target_tab: TabId,
+        group_name: &str,
+    ) -> Result<(WindowId, WindowId), TopologyError> {
+        let Some((src_win_id, src_tab_id)) = self.locate_pane(pane_id) else {
+            return Err(TopologyError::PaneNotFound(pane_id));
+        };
+        if src_tab_id == target_tab
+            && self
+                .window(src_win_id)
+                .and_then(|w| w.tabs.iter().find(|t| t.id == src_tab_id))
+                .is_some_and(|t| t.root == SplitNode::Leaf(pane_id))
+        {
+            return Err(TopologyError::SameTabMove(pane_id, target_tab));
+        }
+        let Some(dst_win_id) = self
+            .windows
+            .iter()
+            .find(|w| w.tabs.iter().any(|t| t.id == target_tab))
+            .map(|w| w.id)
+        else {
+            return Err(TopologyError::TabNotFound(target_tab));
+        };
+        let Some(clean_name) = sanitize_group_name(group_name) else {
+            return Err(TopologyError::TabNotFound(target_tab));
+        };
+        self.unlink_pane_from_tree(src_win_id, src_tab_id, pane_id);
+        let new_tab_id = self.alloc_tab_id();
+        let dst_win = self
+            .window_mut(dst_win_id)
+            .expect("dst_win_id verified above");
+        let target_pos = dst_win
+            .tabs
+            .iter()
+            .position(|t| t.id == target_tab)
+            .ok_or(TopologyError::TabNotFound(target_tab))?;
+        let final_group = dst_win.tabs[target_pos].group.clone().unwrap_or(clean_name);
+        dst_win.tabs[target_pos].group = Some(final_group.clone());
+        let insert_at = dst_win
+            .tabs
+            .iter()
+            .rposition(|t| t.group.as_deref() == Some(final_group.as_str()))
+            .map_or(target_pos + 1, |i| i + 1);
+        dst_win.tabs.insert(
+            insert_at,
+            TabModel {
+                id: new_tab_id,
+                root: SplitNode::Leaf(pane_id),
+                active_pane: pane_id,
+                group: Some(final_group),
+            },
+        );
+        dissolve_singleton_groups(dst_win);
+        dst_win.active_tab = new_tab_id;
+        self.active_window = Some(dst_win_id);
+        Ok((src_win_id, dst_win_id))
+    }
+
+    /// Reorders an entire tab group within `win_id` to gap index
+    /// `insert_before_idx`, keeping member tabs contiguous in relative order.
+    pub fn move_group_to_slot(
+        &mut self,
+        win_id: WindowId,
+        group_name: &str,
+        insert_before_idx: usize,
+    ) -> Result<(), TopologyError> {
+        let win = self
+            .window_mut(win_id)
+            .ok_or(TopologyError::WindowNotFound(win_id))?;
+        let mut extracted = Vec::new();
+        let mut remaining = Vec::with_capacity(win.tabs.len());
+        let mut removed_before = 0usize;
+        for (idx, tab) in win.tabs.drain(..).enumerate() {
+            if tab.group.as_deref() == Some(group_name) {
+                if idx < insert_before_idx {
+                    removed_before += 1;
+                }
+                extracted.push(tab);
+            } else {
+                remaining.push(tab);
+            }
+        }
+        if extracted.is_empty() {
+            win.tabs = remaining;
+            return Ok(());
+        }
+        let target = insert_before_idx
+            .saturating_sub(removed_before)
+            .min(remaining.len());
+        for (offset, tab) in extracted.into_iter().enumerate() {
+            remaining.insert(target + offset, tab);
+        }
+        win.tabs = remaining;
+        Ok(())
+    }
+
+    /// Renames a tab group within `win_id`. If `new_name` matches another group
+    /// in the same window, merges them contiguously.
+    pub fn rename_tab_group(
+        &mut self,
+        win_id: WindowId,
+        old_name: &str,
+        new_name: &str,
+    ) -> Result<bool, TopologyError> {
+        let Some(clean) = sanitize_group_name(new_name) else {
+            return Ok(false);
+        };
+        if clean == old_name {
+            return Ok(false);
+        }
+        let win = self
+            .window_mut(win_id)
+            .ok_or(TopologyError::WindowNotFound(win_id))?;
+        let mut changed = false;
+        for tab in &mut win.tabs {
+            if tab.group.as_deref() == Some(old_name) {
+                tab.group = Some(clean.clone());
+                changed = true;
+            }
+        }
+        if changed {
+            // Pack all members of `clean` contiguously at the first member's slot.
+            if let Some(first_pos) = win
+                .tabs
+                .iter()
+                .position(|t| t.group.as_deref() == Some(clean.as_str()))
+            {
+                let mut members = Vec::new();
+                let mut rest = Vec::with_capacity(win.tabs.len());
+                for tab in win.tabs.drain(..) {
+                    if tab.group.as_deref() == Some(clean.as_str()) {
+                        members.push(tab);
+                    } else {
+                        rest.push(tab);
+                    }
+                }
+                let at = first_pos.min(rest.len());
+                for (offset, tab) in members.into_iter().enumerate() {
+                    rest.insert(at + offset, tab);
+                }
+                win.tabs = rest;
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Removes a single tab from its group, placing it immediately after the
+    /// group and dissolving the group if fewer than 2 tabs remain.
+    pub fn ungroup_tab(&mut self, tab_id: TabId) -> Result<WindowId, TopologyError> {
+        let Some((win_idx, pos)) = self.windows.iter().enumerate().find_map(|(wi, w)| {
+            w.tabs
+                .iter()
+                .position(|t| t.id == tab_id)
+                .map(|ti| (wi, ti))
+        }) else {
+            return Err(TopologyError::TabNotFound(tab_id));
+        };
+        let win = &mut self.windows[win_idx];
+        let win_id = win.id;
+        let Some(old_group) = win.tabs[pos].group.take() else {
+            return Ok(win_id);
+        };
+        let tab = win.tabs.remove(pos);
+        let insert_at = win
+            .tabs
+            .iter()
+            .rposition(|t| t.group.as_deref() == Some(old_group.as_str()))
+            .map_or(pos.min(win.tabs.len()), |i| i + 1);
+        win.tabs.insert(insert_at, tab);
+        dissolve_singleton_groups(win);
+        Ok(win_id)
+    }
+
+    /// Dissolves an entire tab group in `win_id`, returning its tabs to the
+    /// top-level tab bar in their current order.
+    pub fn ungroup_all(
+        &mut self,
+        win_id: WindowId,
+        group_name: &str,
+    ) -> Result<bool, TopologyError> {
+        let win = self
+            .window_mut(win_id)
+            .ok_or(TopologyError::WindowNotFound(win_id))?;
+        let mut changed = false;
+        for tab in &mut win.tabs {
+            if tab.group.as_deref() == Some(group_name) {
+                tab.group = None;
+                changed = true;
+            }
+        }
+        Ok(changed)
     }
 
     /// Tears an entire `TabModel` (including any split tree and ratios) out of
@@ -1074,7 +1537,9 @@ impl Workspace {
         }
         let menubar_visible = self.windows[src_win_idx].menubar_visible;
         let tab_hostnames_visible = self.windows[src_win_idx].tab_hostnames_visible;
-        let moved_tab = self.windows[src_win_idx].tabs.remove(src_tab_pos);
+        let mut moved_tab = self.windows[src_win_idx].tabs.remove(src_tab_pos);
+        moved_tab.group = None;
+        dissolve_singleton_groups(&mut self.windows[src_win_idx]);
         if self.windows[src_win_idx].active_tab == tab_id {
             let next_idx = src_tab_pos.min(self.windows[src_win_idx].tabs.len() - 1);
             self.windows[src_win_idx].active_tab = self.windows[src_win_idx].tabs[next_idx].id;
@@ -1311,9 +1776,12 @@ impl Workspace {
                     if self.active_window == Some(win_id) {
                         self.active_window = self.windows.last().map(|w| w.id);
                     }
-                } else if self.windows[win_idx].active_tab == tab_id {
-                    let next_idx = tab_idx.min(self.windows[win_idx].tabs.len() - 1);
-                    self.windows[win_idx].active_tab = self.windows[win_idx].tabs[next_idx].id;
+                } else {
+                    dissolve_singleton_groups(&mut self.windows[win_idx]);
+                    if self.windows[win_idx].active_tab == tab_id {
+                        let next_idx = tab_idx.min(self.windows[win_idx].tabs.len() - 1);
+                        self.windows[win_idx].active_tab = self.windows[win_idx].tabs[next_idx].id;
+                    }
                 }
             }
         }
@@ -1835,5 +2303,106 @@ mod tests {
             }));
         assert_eq!(ws.pane_display_title(p1), "ops-shell");
         assert_eq!(ws.pane_display_title(PaneId(999)), "shell");
+    }
+
+    #[test]
+    fn tab_grouping_reordering_renaming_and_auto_dissolve_work() {
+        let mut ws = Workspace::new();
+        let p1 = ws.reserve_pane_id();
+        let (w, t1) = ws.insert_window_with_pane(p1, PaneEngine::new_headless(20, 5), true);
+        let p2 = ws.reserve_pane_id();
+        let t2 = ws
+            .insert_tab_with_pane(w, p2, PaneEngine::new_headless(20, 5))
+            .unwrap();
+        let p3 = ws.reserve_pane_id();
+        let t3 = ws
+            .insert_tab_with_pane(w, p3, PaneEngine::new_headless(20, 5))
+            .unwrap();
+        let p4 = ws.reserve_pane_id();
+        let t4 = ws
+            .insert_tab_with_pane(w, p4, PaneEngine::new_headless(20, 5))
+            .unwrap();
+
+        // Between-slot reordering: move t1 after t2 (gap index 2 -> [t2, t1, t3, t4]).
+        ws.move_tab_to_slot(t1, w, 2).unwrap();
+        let ids = |ws: &Workspace| -> Vec<TabId> {
+            ws.window(w).unwrap().tabs.iter().map(|t| t.id).collect()
+        };
+        assert_eq!(ids(&ws), vec![t2, t1, t3, t4]);
+
+        // Move t4 before t2 (gap index 0 -> [t4, t2, t1, t3]).
+        ws.move_tab_to_slot(t4, w, 0).unwrap();
+        assert_eq!(ids(&ws), vec![t4, t2, t1, t3]);
+
+        // Group t3 onto t2 under "Hardware" -> packs t2, t3 contiguously.
+        ws.group_tabs(t3, t2, "  Hardware  ").unwrap();
+        assert_eq!(ids(&ws), vec![t4, t2, t3, t1]);
+        assert_eq!(
+            ws.window(w).unwrap().tab_bar_items(),
+            vec![
+                TabBarItem::Single {
+                    tab_id: t4,
+                    tab_idx: 0,
+                },
+                TabBarItem::Group {
+                    name: String::from("Hardware"),
+                    tab_ids: vec![t2, t3],
+                    first_tab_idx: 1,
+                    last_tab_idx: 2,
+                },
+                TabBarItem::Single {
+                    tab_id: t1,
+                    tab_idx: 3,
+                },
+            ]
+        );
+
+        // Dropping t1 onto already-grouped t2 joins "Hardware" without renaming it.
+        ws.group_tabs(t1, t2, "Ignored").unwrap();
+        assert_eq!(ids(&ws), vec![t4, t2, t3, t1]);
+        assert_eq!(
+            ws.window(w).unwrap().tab_bar_items(),
+            vec![
+                TabBarItem::Single {
+                    tab_id: t4,
+                    tab_idx: 0,
+                },
+                TabBarItem::Group {
+                    name: String::from("Hardware"),
+                    tab_ids: vec![t2, t3, t1],
+                    first_tab_idx: 1,
+                    last_tab_idx: 3,
+                },
+            ]
+        );
+
+        // Reorder whole group before t4 (gap 0 -> [t2, t3, t1, t4]).
+        ws.move_group_to_slot(w, "Hardware", 0).unwrap();
+        assert_eq!(ids(&ws), vec![t2, t3, t1, t4]);
+
+        // Rename group.
+        assert!(ws.rename_tab_group(w, "Hardware", "Pi Fleet").unwrap());
+        assert_eq!(
+            ws.window(w).unwrap().tabs[0].group.as_deref(),
+            Some("Pi Fleet")
+        );
+
+        // Ungroup t3 -> moves right after group; 2 members remain (still grouped).
+        ws.ungroup_tab(t3).unwrap();
+        assert_eq!(ids(&ws), vec![t2, t1, t3, t4]);
+        assert_eq!(
+            ws.window(w).unwrap().tabs[0].group.as_deref(),
+            Some("Pi Fleet")
+        );
+        assert_eq!(
+            ws.window(w).unwrap().tabs[1].group.as_deref(),
+            Some("Pi Fleet")
+        );
+        assert_eq!(ws.window(w).unwrap().tabs[2].group, None);
+
+        // Dragging t1 out between t3 and t4 leaves only t2 -> auto-dissolves "Pi Fleet".
+        ws.move_tab_to_slot(t1, w, 3).unwrap();
+        assert_eq!(ids(&ws), vec![t2, t3, t1, t4]);
+        assert!(ws.window(w).unwrap().tabs.iter().all(|t| t.group.is_none()));
     }
 }

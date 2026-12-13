@@ -469,6 +469,58 @@ esac
         ctrl.clear_pane_notice(pid);
     }
 
+    // Grouping tabs renders a dropdown group chip (`Lab (2) ▾`), clicking it
+    // opens the group popover, and `win.ungroup-tab-target` dissolves the group.
+    fn find_button_with_class(root: &gtk4::Widget, css_class: &str) -> Option<gtk4::Button> {
+        if let Some(b) = root.downcast_ref::<gtk4::Button>()
+            && b.has_css_class(css_class)
+        {
+            return Some(b.clone());
+        }
+        let mut c = root.first_child();
+        while let Some(ch) = c {
+            if let Some(found) = find_button_with_class(&ch, css_class) {
+                return Some(found);
+            }
+            c = ch.next_sibling();
+        }
+        None
+    }
+    fn collect_labels(root: &gtk4::Widget, out: &mut Vec<String>) {
+        if let Some(l) = root.downcast_ref::<gtk4::Label>() {
+            out.push(l.text().to_string());
+        }
+        let mut c = root.first_child();
+        while let Some(ch) = c {
+            collect_labels(&ch, out);
+            c = ch.next_sibling();
+        }
+    }
+
+    assert!(ctrl.group_tabs(t_attached, t_plain, "Lab"));
+    settle(&ctrl, 10);
+    let group_btn = find_button_with_class(gtk_win.upcast_ref(), "tab-group-btn")
+        .expect("grouped tabs must render a .tab-group-btn dropdown chip");
+    let mut chip_labels = Vec::new();
+    collect_labels(group_btn.upcast_ref(), &mut chip_labels);
+    assert!(
+        chip_labels.iter().any(|l| l.contains("Lab (2)")),
+        "group chip must show group name and count, got {chip_labels:?}"
+    );
+    group_btn.emit_clicked();
+    settle(&ctrl, 8);
+    gtk4::prelude::WidgetExt::activate_action(
+        &gtk_win,
+        "win.ungroup-tab-target",
+        Some(&gtk4::glib::Variant::from(t_attached.0)),
+    )
+    .expect("ungroup-tab-target action must exist and activate");
+    settle(&ctrl, 10);
+    assert!(
+        find_button_with_class(gtk_win.upcast_ref(), "tab-group-btn").is_none(),
+        "removing one tab from a 2-tab group must dissolve the group chip"
+    );
+
     // Close Tab really closes it.
     gtk4::prelude::WidgetExt::activate_action(
         &gtk_win,

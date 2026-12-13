@@ -4535,6 +4535,153 @@ impl AppController {
         true
     }
 
+    /// Moves `tab_id` into `dst_win_id` at the gap index `insert_before_idx`
+    /// (`0` = before first tab, `len` = after last tab).
+    pub fn move_tab_to_slot(
+        self: &Rc<Self>,
+        tab_id: TabId,
+        dst_win_id: WindowId,
+        insert_before_idx: usize,
+    ) -> bool {
+        let Ok(src_win_id) =
+            self.workspace
+                .borrow_mut()
+                .move_tab_to_slot(tab_id, dst_win_id, insert_before_idx)
+        else {
+            return false;
+        };
+        self.clear_explicit_session_save();
+        if src_win_id != dst_win_id {
+            self.reconcile_or_close_ui_window(src_win_id);
+        }
+        self.sync_ui_window(dst_win_id);
+        if src_win_id != dst_win_id
+            && let Some(ui_win) = self.ui_windows.borrow().get(&dst_win_id).cloned()
+        {
+            ui_win.present();
+        }
+        true
+    }
+
+    /// Groups `dragged_tab` with `target_tab` under `group_name` (or joins
+    /// `target_tab`'s existing group).
+    pub fn group_tabs(
+        self: &Rc<Self>,
+        dragged_tab: TabId,
+        target_tab: TabId,
+        group_name: &str,
+    ) -> bool {
+        let Ok((src_win_id, dst_win_id)) =
+            self.workspace
+                .borrow_mut()
+                .group_tabs(dragged_tab, target_tab, group_name)
+        else {
+            return false;
+        };
+        self.clear_explicit_session_save();
+        if src_win_id != dst_win_id {
+            self.reconcile_or_close_ui_window(src_win_id);
+        }
+        self.sync_ui_window(dst_win_id);
+        if src_win_id != dst_win_id
+            && let Some(ui_win) = self.ui_windows.borrow().get(&dst_win_id).cloned()
+        {
+            ui_win.present();
+        }
+        true
+    }
+
+    /// Moves a single split pane into a new tab grouped with `target_tab`.
+    pub fn move_pane_to_group(
+        self: &Rc<Self>,
+        pane_id: PaneId,
+        target_tab: TabId,
+        group_name: &str,
+    ) -> bool {
+        let Ok((src_win_id, dst_win_id)) = self
+            .workspace
+            .borrow_mut()
+            .move_pane_to_group(pane_id, target_tab, group_name)
+        else {
+            return false;
+        };
+        self.clear_explicit_session_save();
+        if src_win_id != dst_win_id {
+            self.reconcile_or_close_ui_window(src_win_id);
+        }
+        self.sync_ui_window(dst_win_id);
+        if src_win_id != dst_win_id
+            && let Some(ui_win) = self.ui_windows.borrow().get(&dst_win_id).cloned()
+        {
+            ui_win.present();
+        }
+        true
+    }
+
+    /// Reorders an entire tab group within `win_id` to gap index
+    /// `insert_before_idx`.
+    pub fn move_group_to_slot(
+        self: &Rc<Self>,
+        win_id: WindowId,
+        group_name: &str,
+        insert_before_idx: usize,
+    ) -> bool {
+        if self
+            .workspace
+            .borrow_mut()
+            .move_group_to_slot(win_id, group_name, insert_before_idx)
+            .is_err()
+        {
+            return false;
+        }
+        self.clear_explicit_session_save();
+        self.sync_ui_window(win_id);
+        true
+    }
+
+    /// Renames a tab group in `win_id`.
+    pub fn rename_tab_group(
+        self: &Rc<Self>,
+        win_id: WindowId,
+        old_name: &str,
+        new_name: &str,
+    ) -> bool {
+        let Ok(changed) = self
+            .workspace
+            .borrow_mut()
+            .rename_tab_group(win_id, old_name, new_name)
+        else {
+            return false;
+        };
+        if changed {
+            self.clear_explicit_session_save();
+            self.sync_ui_window(win_id);
+        }
+        changed
+    }
+
+    /// Removes a single tab from its group.
+    pub fn ungroup_tab(self: &Rc<Self>, tab_id: TabId) -> bool {
+        let Ok(win_id) = self.workspace.borrow_mut().ungroup_tab(tab_id) else {
+            return false;
+        };
+        self.clear_explicit_session_save();
+        self.sync_ui_window(win_id);
+        true
+    }
+
+    /// Dissolves an entire tab group in `win_id`.
+    pub fn ungroup_all(self: &Rc<Self>, win_id: WindowId, group_name: &str) -> bool {
+        let Ok(changed) = self.workspace.borrow_mut().ungroup_all(win_id, group_name) else {
+            return false;
+        };
+        if changed {
+            self.clear_explicit_session_save();
+            self.sync_ui_window(win_id);
+        }
+        changed
+    }
+
     /// Moves a single split pane into its own tab inside `dst_win_id` at
     /// `dst_index` (`None` appends), reconciling any emptied source window.
     pub fn move_pane_to_new_tab(

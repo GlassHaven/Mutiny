@@ -13,10 +13,11 @@ use crate::action::{
 use crate::app::{AppController, ConsentResolution};
 use crate::engine::AttentionReason;
 use crate::mux::{HostState, MuxInventory, MuxKind, SessionMode};
-use crate::topology::{PaneId, SplitAxis, SplitDirection, SplitNode, TabId, WindowId};
+use crate::topology::{PaneId, SplitAxis, SplitDirection, SplitNode, TabBarItem, TabId, WindowId};
 use crate::ui::terminal_view::{TerminalView, split_edge_for_point};
 
 type NameValidator = Rc<dyn Fn(&str) -> Option<String>>;
+type GroupButtonEntry = (String, Vec<TabId>, gtk4::Button, gtk4::Label, gtk4::Label);
 
 #[derive(Clone)]
 pub struct MutinyWindow {
@@ -44,6 +45,9 @@ struct MutinyWindowInner {
     /// lost its widget path and the action could not resolve. The terminal
     /// view's menu has always used this parent-once pattern.
     tab_menu: gtk4::PopoverMenu,
+    /// Reusable dropdown popover for tab-group chips, parented once to the
+    /// window so rebuilding the tab strip never leaves a dangling popover.
+    tab_group_popover: gtk4::Popover,
     limb_pill_btn: gtk4::MenuButton,
     agent_badge_btn: gtk4::Button,
     pairing_bar: gtk4::Box,
@@ -76,6 +80,12 @@ struct MutinyWindowInner {
     /// Button plus its two labels, so a refresh updates the labels rather than
     /// calling `set_label`, which would replace the two-line child.
     tab_buttons: RefCell<Vec<(TabId, gtk4::Button, gtk4::Label, gtk4::Label)>>,
+    /// Group chip buttons plus their two labels and member tab IDs.
+    group_buttons: RefCell<Vec<GroupButtonEntry>>,
+    /// Wrapper slot boxes in visual tab-bar order, used to smoothly push tabs
+    /// rightward during drag-to-reorder insertion previews.
+    tab_slots: RefCell<Vec<gtk4::Box>>,
+    tab_drop_preview: Cell<Option<(usize, TabDropZone)>>,
     controller: Weak<AppController>,
     closing_programmatically: Cell<bool>,
     session_picker: RefCell<Option<Rc<SessionPicker>>>,
@@ -171,6 +181,11 @@ impl MutinyWindow {
         let tab_menu = gtk4::PopoverMenu::from_model(None::<&gtk4::gio::Menu>);
         tab_menu.set_parent(&gtk_window);
         tab_menu.set_has_arrow(false);
+
+        let tab_group_popover = gtk4::Popover::new();
+        tab_group_popover.set_parent(&gtk_window);
+        tab_group_popover.set_has_arrow(true);
+        tab_group_popover.set_position(gtk4::PositionType::Bottom);
         let toolbar_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
         for (glyph, action, tip, split_drop_dir) in [
             ("+", "win.new-tab", "New Tab (Ctrl+Shift+T)", None),
@@ -245,11 +260,12 @@ impl MutinyWindow {
                             return false;
                         };
                         match payload {
-                            DragPayload::Tab(tid) => ws.can_dock_tab_into_pane(tid, target_pane),
-                            DragPayload::Pane(pid) => ws.can_move_pane_to_pane(pid, target_pane),
+                            DragPayload::Tab(tid) => ws.can_dock_tab_into_pane(*tid, target_pane),
+                            DragPayload::Pane(pid) => ws.can_move_pane_to_pane(*pid, target_pane),
+                            DragPayload::Group(..) => false,
                         }
                     },
-                    |_, _| {},
+                    |_, _, _| {},
                     || {},
                     move |payload, _, _| {
                         let Some(c) = ctrl_split_drop.upgrade() else {
@@ -262,6 +278,7 @@ impl MutinyWindow {
                             DragPayload::Pane(pid) => {
                                 c.move_pane_to_window_active_pane(pid, win_for_split_drop, dir);
                             }
+                            DragPayload::Group(..) => {}
                         }
                     },
                 );
@@ -275,19 +292,33 @@ impl MutinyWindow {
             attach_workspace_drop_target(
                 &chrome_bar,
                 &controller,
-                |_| true,
-                |_, _| {},
+                move |payload| match payload {
+                    DragPayload::Group(src_win, _) => *src_win == win_for_chrome_drop,
+                    _ => true,
+                },
+                |_, _, _| {},
                 || {},
                 move |payload, _, _| {
                     let Some(c) = ctrl_chrome_drop.upgrade() else {
                         return;
                     };
+                    let tab_len = c
+                        .workspace
+                        .borrow()
+                        .window(win_for_chrome_drop)
+                        .map(|w| w.tabs.len())
+                        .unwrap_or(0);
                     match payload {
                         DragPayload::Tab(dragged_tab) => {
-                            c.move_tab_to_window(dragged_tab, win_for_chrome_drop, None);
+                            c.move_tab_to_slot(dragged_tab, win_for_chrome_drop, tab_len);
                         }
                         DragPayload::Pane(dragged_pane) => {
                             c.move_pane_to_new_tab(dragged_pane, win_for_chrome_drop, None);
+                        }
+                        DragPayload::Group(src_win, group_name) => {
+                            if src_win == win_for_chrome_drop {
+                                c.move_group_to_slot(win_for_chrome_drop, &group_name, tab_len);
+                            }
                         }
                     }
                 },
@@ -528,6 +559,7 @@ impl MutinyWindow {
                 tab_scroller,
                 toolbar_box,
                 tab_menu,
+                tab_group_popover,
                 limb_pill_btn,
                 agent_badge_btn,
                 pairing_bar,
@@ -557,6 +589,9 @@ impl MutinyWindow {
                 pane_views: RefCell::new(HashMap::new()),
                 pane_headers: RefCell::new(HashMap::new()),
                 tab_buttons: RefCell::new(Vec::new()),
+                group_buttons: RefCell::new(Vec::new()),
+                tab_slots: RefCell::new(Vec::new()),
+                tab_drop_preview: Cell::new(None),
                 controller: Rc::downgrade(&controller),
                 closing_programmatically: Cell::new(false),
                 session_picker: RefCell::new(None),
@@ -625,9 +660,13 @@ impl MutinyWindow {
         });
 
         let tab_menu_destroy = this.inner.tab_menu.clone();
+        let tab_group_popover_destroy = this.inner.tab_group_popover.clone();
         gtk_window.connect_destroy(move |_| {
             if tab_menu_destroy.parent().is_some() {
                 tab_menu_destroy.unparent();
+            }
+            if tab_group_popover_destroy.parent().is_some() {
+                tab_group_popover_destroy.unparent();
             }
         });
 
@@ -1024,6 +1063,7 @@ impl MutinyWindow {
         for name in [
             crate::action::CLOSE_TAB_TARGET,
             crate::action::DETACH_TAB_TARGET,
+            crate::action::UNGROUP_TAB_TARGET,
             crate::action::HANDOFF_TAB_TARGET,
             crate::action::RENAME_TAB_TARGET,
             crate::action::COPY_NAME_TAB_TARGET,
@@ -1045,6 +1085,9 @@ impl MutinyWindow {
                 match which.as_str() {
                     "close-tab-target" => {
                         ctrl.close_tab(win_id, tab);
+                    }
+                    "ungroup-tab-target" => {
+                        ctrl.ungroup_tab(tab);
                     }
                     "detach-tab-target" => {
                         if ctrl.detach_tab(tab).is_err() {
@@ -1104,6 +1147,7 @@ impl MutinyWindow {
     /// programmatic close.
     fn dismiss_session_picker(&self) {
         self.inner.tab_menu.popdown();
+        self.inner.tab_group_popover.popdown();
         let picker = self.inner.session_picker.borrow_mut().take();
         if let Some(picker) = picker {
             picker.dialog.close();
@@ -1135,15 +1179,20 @@ impl MutinyWindow {
             .borrow()
             .iter()
             .find(|(tid, _, _, _)| *tid == active)
-            .map(|(_, btn, _, _)| btn.clone());
+            .map(|(_, btn, _, _)| btn.clone())
+            .or_else(|| {
+                self.inner
+                    .group_buttons
+                    .borrow()
+                    .iter()
+                    .find(|(_, tids, _, _, _)| tids.contains(&active))
+                    .map(|(_, _, btn, _, _)| btn.clone())
+            });
         let Some(button) = button else { return };
         let scroller = self.inner.tab_scroller.clone();
         let flowbox = self.inner.tab_buttons_box.clone();
         scroller.add_tick_callback(move |scroller, _| {
-            let Some(child) = button.parent() else {
-                return glib::ControlFlow::Break;
-            };
-            let Some(bounds) = child.compute_bounds(&flowbox) else {
+            let Some(bounds) = button.compute_bounds(&flowbox) else {
                 return glib::ControlFlow::Continue;
             };
             if bounds.height() <= 0.0 {
@@ -1384,6 +1433,9 @@ impl MutinyWindow {
         for (_, btn, title_label, sub_label) in self.inner.tab_buttons.borrow().iter() {
             apply_session_tab_scale(btn, title_label, sub_label, term_pt);
         }
+        for (_, _, btn, title_label, sub_label) in self.inner.group_buttons.borrow().iter() {
+            apply_session_tab_scale(btn, title_label, sub_label, term_pt);
+        }
         self.inner.tab_buttons_box.queue_resize();
         self.inner.tab_scroller.queue_resize();
     }
@@ -1435,121 +1487,347 @@ impl MutinyWindow {
             self.inner.tab_buttons_box.remove(&child);
         }
         self.inner.tab_buttons.borrow_mut().clear();
+        self.inner.group_buttons.borrow_mut().clear();
+        self.inner.tab_slots.borrow_mut().clear();
+        self.inner.tab_drop_preview.set(None);
+        self.inner.tab_group_popover.popdown();
 
         let tab_ids_and_labels = self.compute_tab_labels(&ctrl, active_tab_id);
-        for (idx, (tid, label, subtitle, first_pane)) in tab_ids_and_labels.into_iter().enumerate()
-        {
-            let btn = gtk4::Button::new();
-            let lines = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-            let title_label = gtk4::Label::new(Some(&label));
-            title_label.set_xalign(0.0);
-            title_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            title_label.set_max_width_chars(24);
-            let sub_label = gtk4::Label::new(Some(&subtitle));
-            sub_label.set_xalign(0.0);
-            sub_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            sub_label.set_max_width_chars(24);
-            sub_label.add_css_class("dim-label");
-            sub_label.add_css_class("tab-subtitle");
-            sub_label.set_visible(tab_hostnames_vis);
-            lines.append(&title_label);
-            lines.append(&sub_label);
-            btn.set_child(Some(&lines));
-            // No tooltip: the two-line label already shows name and host, and a
-            // tooltip window stacks over the right-click menu and hides items.
-            btn.set_can_focus(false);
-            if tid == active_tab_id {
-                btn.add_css_class("suggested-action");
-            }
-            let ctrl_weak = Rc::downgrade(&ctrl);
-            btn.connect_clicked(move |_| {
-                if let Some(c) = ctrl_weak.upgrade() {
-                    let res = c.workspace.borrow_mut().focus_pane(first_pane);
-                    if let Ok((w, _)) = res {
-                        c.sync_ui_window(w);
+        let label_map: HashMap<TabId, (String, String, PaneId)> = tab_ids_and_labels
+            .into_iter()
+            .map(|(tid, lbl, sub, pane)| (tid, (lbl, sub, pane)))
+            .collect();
+        let bar_items: Vec<TabBarItem> = {
+            let ws = ctrl.workspace.borrow();
+            ws.window(self.inner.window_id)
+                .map(|w| w.tab_bar_items())
+                .unwrap_or_default()
+        };
+
+        for (slot_idx, item) in bar_items.into_iter().enumerate() {
+            let slot_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            slot_box.add_css_class("tab-slot");
+            match item {
+                TabBarItem::Single {
+                    tab_id: tid,
+                    tab_idx,
+                } => {
+                    let Some((label, subtitle, first_pane)) = label_map.get(&tid).cloned() else {
+                        continue;
+                    };
+                    let btn = gtk4::Button::new();
+                    let lines = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                    let title_label = gtk4::Label::new(Some(&label));
+                    title_label.set_xalign(0.0);
+                    title_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                    title_label.set_max_width_chars(24);
+                    let sub_label = gtk4::Label::new(Some(&subtitle));
+                    sub_label.set_xalign(0.0);
+                    sub_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                    sub_label.set_max_width_chars(24);
+                    sub_label.add_css_class("dim-label");
+                    sub_label.add_css_class("tab-subtitle");
+                    sub_label.set_visible(tab_hostnames_vis);
+                    lines.append(&title_label);
+                    lines.append(&sub_label);
+                    btn.set_child(Some(&lines));
+                    // No tooltip: the two-line label already shows name and host, and a
+                    // tooltip window stacks over the right-click menu and hides items.
+                    btn.set_can_focus(false);
+                    if tid == active_tab_id {
+                        btn.add_css_class("suggested-action");
                     }
-                }
-            });
-            // Drag-to-reorder, cross-window drag-to-redock, and drag-out tear-off:
-            // releasing outside all Mutiny windows tears the tab out into a new
-            // Mutiny window (X11/Win32 `NoTarget`, Wayland `Error`).
-            attach_tab_drag_source(&btn, tid, &ctrl);
-            {
-                let ctrl_drop = Rc::downgrade(&ctrl);
-                let win_for_drop = self.inner.window_id;
-                attach_workspace_drop_target(
-                    &btn,
-                    &ctrl,
-                    |_| true,
-                    |_, _| {},
-                    || {},
-                    move |payload, _, _| {
-                        let Some(c) = ctrl_drop.upgrade() else {
-                            return;
-                        };
-                        match payload {
-                            DragPayload::Tab(dragged_tab) => {
-                                c.move_tab_to_window(dragged_tab, win_for_drop, Some(idx));
-                            }
-                            DragPayload::Pane(dragged_pane) => {
-                                c.move_pane_to_new_tab(dragged_pane, win_for_drop, Some(idx));
+                    let ctrl_weak = Rc::downgrade(&ctrl);
+                    btn.connect_clicked(move |_| {
+                        if let Some(c) = ctrl_weak.upgrade() {
+                            let res = c.workspace.borrow_mut().focus_pane(first_pane);
+                            if let Ok((w, _)) = res {
+                                c.sync_ui_window(w);
                             }
                         }
-                    },
-                );
+                    });
+                    // Drag-to-reorder, drag-to-group, cross-window redock, and
+                    // drag-out tear-off.
+                    attach_tab_drag_source(&btn, tid, &ctrl);
+
+                    // Drop target lives on `slot_box` so pushing `btn` 44px to
+                    // the right via `padding-left` keeps the cursor inside the
+                    // drop target without jitter.
+                    {
+                        let this_motion = self.clone();
+                        let this_leave = self.clone();
+                        let this_drop = self.clone();
+                        let ctrl_drop = Rc::downgrade(&ctrl);
+                        let win_for_drop = self.inner.window_id;
+                        let slot_for_motion = slot_box.clone();
+                        let slot_for_drop = slot_box.clone();
+                        attach_workspace_drop_target(
+                            &slot_box,
+                            &ctrl,
+                            move |payload| match payload {
+                                DragPayload::Tab(src) => *src != tid,
+                                DragPayload::Pane(_) => true,
+                                DragPayload::Group(src_win, _) => *src_win == win_for_drop,
+                            },
+                            move |payload, x, _| {
+                                let w = f64::from(slot_for_motion.width());
+                                let zone = tab_drop_zone_for_payload(
+                                    payload,
+                                    x,
+                                    w,
+                                    slot_for_motion.has_css_class("tab-drop-before"),
+                                    slot_for_motion.has_css_class("tab-drop-after"),
+                                );
+                                this_motion.set_tab_drop_preview(Some((slot_idx, zone)));
+                            },
+                            move || {
+                                this_leave.clear_tab_drop_preview_if_slot(slot_idx);
+                            },
+                            move |payload, x, _| {
+                                let w = f64::from(slot_for_drop.width());
+                                let zone = tab_drop_zone_for_payload(
+                                    Some(&payload),
+                                    x,
+                                    w,
+                                    slot_for_drop.has_css_class("tab-drop-before"),
+                                    slot_for_drop.has_css_class("tab-drop-after"),
+                                );
+                                this_drop.set_tab_drop_preview(None);
+                                let Some(c) = ctrl_drop.upgrade() else {
+                                    return;
+                                };
+                                match (zone, payload) {
+                                    (TabDropZone::Before, DragPayload::Tab(src_tid)) => {
+                                        c.move_tab_to_slot(src_tid, win_for_drop, tab_idx);
+                                    }
+                                    (TabDropZone::After, DragPayload::Tab(src_tid)) => {
+                                        c.move_tab_to_slot(src_tid, win_for_drop, tab_idx + 1);
+                                    }
+                                    (TabDropZone::Onto, DragPayload::Tab(src_tid)) => {
+                                        this_drop
+                                            .show_group_tabs_dialog(DragPayload::Tab(src_tid), tid);
+                                    }
+                                    (TabDropZone::Before, DragPayload::Pane(src_pid)) => {
+                                        c.move_pane_to_new_tab(
+                                            src_pid,
+                                            win_for_drop,
+                                            Some(tab_idx),
+                                        );
+                                    }
+                                    (TabDropZone::After, DragPayload::Pane(src_pid)) => {
+                                        c.move_pane_to_new_tab(
+                                            src_pid,
+                                            win_for_drop,
+                                            Some(tab_idx + 1),
+                                        );
+                                    }
+                                    (TabDropZone::Onto, DragPayload::Pane(src_pid)) => {
+                                        this_drop.show_group_tabs_dialog(
+                                            DragPayload::Pane(src_pid),
+                                            tid,
+                                        );
+                                    }
+                                    (TabDropZone::Before, DragPayload::Group(src_win, g)) => {
+                                        if src_win == win_for_drop {
+                                            c.move_group_to_slot(win_for_drop, &g, tab_idx);
+                                        }
+                                    }
+                                    (
+                                        TabDropZone::After | TabDropZone::Onto,
+                                        DragPayload::Group(src_win, g),
+                                    ) => {
+                                        if src_win == win_for_drop {
+                                            c.move_group_to_slot(win_for_drop, &g, tab_idx + 1);
+                                        }
+                                    }
+                                }
+                            },
+                        );
+                    }
+
+                    // Right-click opens a per-tab menu.
+                    let click = gtk4::GestureClick::new();
+                    click.set_button(gdk::BUTTON_SECONDARY);
+                    let this_menu = self.clone();
+                    let btn_for_menu = btn.clone();
+                    click.connect_pressed(move |_, _, x, y| {
+                        this_menu.popup_tab_context_menu(tid, first_pane, &btn_for_menu, x, y);
+                    });
+                    btn.add_controller(click);
+
+                    slot_box.append(&btn);
+                    self.inner.tab_buttons_box.append(&slot_box);
+                    self.inner
+                        .tab_buttons
+                        .borrow_mut()
+                        .push((tid, btn, title_label, sub_label));
+                    self.inner.tab_slots.borrow_mut().push(slot_box);
+                }
+                TabBarItem::Group {
+                    name: group_name,
+                    tab_ids,
+                    first_tab_idx,
+                    last_tab_idx,
+                } => {
+                    let is_active_group = tab_ids.contains(&active_tab_id);
+                    let (chip_title, chip_sub) =
+                        format_group_chip_labels(&group_name, &tab_ids, active_tab_id, &label_map);
+                    let btn = gtk4::Button::new();
+                    btn.add_css_class("tab-group-btn");
+                    let lines = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                    let title_label = gtk4::Label::new(Some(&chip_title));
+                    title_label.set_xalign(0.0);
+                    title_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                    title_label.set_max_width_chars(24);
+                    let sub_label = gtk4::Label::new(Some(&chip_sub));
+                    sub_label.set_xalign(0.0);
+                    sub_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                    sub_label.set_max_width_chars(24);
+                    sub_label.add_css_class("dim-label");
+                    sub_label.add_css_class("tab-subtitle");
+                    sub_label.set_visible(tab_hostnames_vis || is_active_group);
+                    lines.append(&title_label);
+                    lines.append(&sub_label);
+                    btn.set_child(Some(&lines));
+                    btn.set_can_focus(false);
+                    if is_active_group {
+                        btn.add_css_class("suggested-action");
+                    }
+
+                    // Left-click opens the group dropdown popover with all member sessions.
+                    {
+                        let this_pop = self.clone();
+                        let gname = group_name.clone();
+                        let btn_for_pop = btn.clone();
+                        btn.connect_clicked(move |_| {
+                            this_pop.popup_group_dropdown(&gname, &btn_for_pop);
+                        });
+                    }
+                    // Right-click also opens the group dropdown (which has Rename/Ungroup).
+                    {
+                        let click = gtk4::GestureClick::new();
+                        click.set_button(gdk::BUTTON_SECONDARY);
+                        let this_pop = self.clone();
+                        let gname = group_name.clone();
+                        let btn_for_pop = btn.clone();
+                        click.connect_pressed(move |_, _, _, _| {
+                            this_pop.popup_group_dropdown(&gname, &btn_for_pop);
+                        });
+                        btn.add_controller(click);
+                    }
+
+                    attach_group_drag_source(&btn, self.inner.window_id, &group_name, &ctrl);
+
+                    {
+                        let this_motion = self.clone();
+                        let this_leave = self.clone();
+                        let this_drop = self.clone();
+                        let ctrl_drop = Rc::downgrade(&ctrl);
+                        let win_for_drop = self.inner.window_id;
+                        let gname_can = group_name.clone();
+                        let gname_drop = group_name.clone();
+                        let member_ids_can = tab_ids.clone();
+                        let anchor_tid = tab_ids[0];
+                        let slot_for_motion = slot_box.clone();
+                        let slot_for_drop = slot_box.clone();
+                        attach_workspace_drop_target(
+                            &slot_box,
+                            &ctrl,
+                            move |payload| match payload {
+                                DragPayload::Tab(src) => !member_ids_can.contains(src),
+                                DragPayload::Pane(_) => true,
+                                DragPayload::Group(src_win, g) => {
+                                    *src_win == win_for_drop && g != &gname_can
+                                }
+                            },
+                            move |payload, x, _| {
+                                let w = f64::from(slot_for_motion.width());
+                                let zone = tab_drop_zone_for_payload(
+                                    payload,
+                                    x,
+                                    w,
+                                    slot_for_motion.has_css_class("tab-drop-before"),
+                                    slot_for_motion.has_css_class("tab-drop-after"),
+                                );
+                                this_motion.set_tab_drop_preview(Some((slot_idx, zone)));
+                            },
+                            move || {
+                                this_leave.clear_tab_drop_preview_if_slot(slot_idx);
+                            },
+                            move |payload, x, _| {
+                                let w = f64::from(slot_for_drop.width());
+                                let zone = tab_drop_zone_for_payload(
+                                    Some(&payload),
+                                    x,
+                                    w,
+                                    slot_for_drop.has_css_class("tab-drop-before"),
+                                    slot_for_drop.has_css_class("tab-drop-after"),
+                                );
+                                this_drop.set_tab_drop_preview(None);
+                                let Some(c) = ctrl_drop.upgrade() else {
+                                    return;
+                                };
+                                match (zone, payload) {
+                                    (TabDropZone::Before, DragPayload::Tab(src_tid)) => {
+                                        c.move_tab_to_slot(src_tid, win_for_drop, first_tab_idx);
+                                    }
+                                    (TabDropZone::After, DragPayload::Tab(src_tid)) => {
+                                        c.move_tab_to_slot(src_tid, win_for_drop, last_tab_idx + 1);
+                                    }
+                                    (TabDropZone::Onto, DragPayload::Tab(src_tid)) => {
+                                        c.group_tabs(src_tid, anchor_tid, &gname_drop);
+                                    }
+                                    (TabDropZone::Before, DragPayload::Pane(src_pid)) => {
+                                        c.move_pane_to_new_tab(
+                                            src_pid,
+                                            win_for_drop,
+                                            Some(first_tab_idx),
+                                        );
+                                    }
+                                    (TabDropZone::After, DragPayload::Pane(src_pid)) => {
+                                        c.move_pane_to_new_tab(
+                                            src_pid,
+                                            win_for_drop,
+                                            Some(last_tab_idx + 1),
+                                        );
+                                    }
+                                    (TabDropZone::Onto, DragPayload::Pane(src_pid)) => {
+                                        c.move_pane_to_group(src_pid, anchor_tid, &gname_drop);
+                                    }
+                                    (TabDropZone::Before, DragPayload::Group(src_win, g)) => {
+                                        if src_win == win_for_drop {
+                                            c.move_group_to_slot(win_for_drop, &g, first_tab_idx);
+                                        }
+                                    }
+                                    (
+                                        TabDropZone::After | TabDropZone::Onto,
+                                        DragPayload::Group(src_win, g),
+                                    ) => {
+                                        if src_win == win_for_drop {
+                                            c.move_group_to_slot(
+                                                win_for_drop,
+                                                &g,
+                                                last_tab_idx + 1,
+                                            );
+                                        }
+                                    }
+                                }
+                            },
+                        );
+                    }
+
+                    slot_box.append(&btn);
+                    self.inner.tab_buttons_box.append(&slot_box);
+                    self.inner.group_buttons.borrow_mut().push((
+                        group_name,
+                        tab_ids,
+                        btn,
+                        title_label,
+                        sub_label,
+                    ));
+                    self.inner.tab_slots.borrow_mut().push(slot_box);
+                }
             }
-
-            // Right-click opens a per-tab menu. The tab DragSource is
-            // primary-button only, so a secondary GestureClick does not fight
-            // it, and connect_clicked fires on primary release only.
-            let click = gtk4::GestureClick::new();
-            click.set_button(gdk::BUTTON_SECONDARY);
-            let ctrl_menu = Rc::downgrade(&ctrl);
-            let menu = self.inner.tab_menu.clone();
-            let win_for_menu = self.inner.gtk_window.clone();
-            let win_id_for_menu = self.inner.window_id;
-            let btn_for_menu = btn.clone();
-            click.connect_pressed(move |_, _, x, y| {
-                let Some(c) = ctrl_menu.upgrade() else {
-                    return;
-                };
-                // Focus the tab first, so the parameterless New Session action
-                // and any active-pane verb target the tab that was clicked.
-                let _ = c.workspace.borrow_mut().focus_pane(first_pane);
-                let tab_leaves = c
-                    .workspace
-                    .borrow()
-                    .window(win_id_for_menu)
-                    .and_then(|w| w.tabs.iter().find(|t| t.id == tid))
-                    .map(|t| t.root.leaves())
-                    .unwrap_or_else(|| vec![first_pane]);
-                let attached = tab_leaves
-                    .into_iter()
-                    .any(|pid| c.detect_pane_mux_backing(pid).ok().flatten().is_some());
-                let model = crate::action::build_tab_menu_model(attached, tid.0);
-                menu.set_menu_model(Some(&model));
-                // The gesture gives button-relative coordinates; the popover is
-                // parented to the window, so translate them.
-                let point = gtk4::graphene::Point::new(x as f32, y as f32);
-                let translated = btn_for_menu
-                    .compute_point(&win_for_menu, &point)
-                    .unwrap_or(point);
-                let (wx, wy) = (f64::from(translated.x()), f64::from(translated.y()));
-                menu.set_pointing_to(Some(&gdk::Rectangle::new(
-                    wx.round() as i32,
-                    wy.round() as i32,
-                    1,
-                    1,
-                )));
-                menu.popup();
-            });
-            btn.add_controller(click);
-
-            self.inner.tab_buttons_box.append(&btn);
-            self.inner
-                .tab_buttons
-                .borrow_mut()
-                .push((tid, btn, title_label, sub_label));
         }
 
         self.refresh_tab_strip_scale();
@@ -1605,17 +1883,25 @@ impl MutinyWindow {
             wm.active_tab
         };
 
-        let labels: HashMap<TabId, (String, String)> = self
+        let labels: HashMap<TabId, (String, String, PaneId)> = self
             .compute_tab_labels(&ctrl, active_tab_id)
             .into_iter()
-            .map(|(tid, lbl, sub, _)| (tid, (lbl, sub)))
+            .map(|(tid, lbl, sub, pid)| (tid, (lbl, sub, pid)))
             .collect();
 
         for (tid, _btn, title_label, sub_label) in self.inner.tab_buttons.borrow().iter() {
-            if let Some((lbl, sub)) = labels.get(tid) {
+            if let Some((lbl, sub, _)) = labels.get(tid) {
                 title_label.set_text(lbl);
                 sub_label.set_text(sub);
             }
+        }
+        for (group_name, member_ids, _btn, title_label, sub_label) in
+            self.inner.group_buttons.borrow().iter()
+        {
+            let (chip_title, chip_sub) =
+                format_group_chip_labels(group_name, member_ids, active_tab_id, &labels);
+            title_label.set_text(&chip_title);
+            sub_label.set_text(&chip_sub);
         }
 
         if !self.inner.pane_headers.borrow().is_empty() {
@@ -1626,6 +1912,295 @@ impl MutinyWindow {
         }
 
         self.sync_banners(&ctrl);
+    }
+
+    fn set_tab_drop_preview(&self, preview: Option<(usize, TabDropZone)>) {
+        if self.inner.tab_drop_preview.get() == preview {
+            return;
+        }
+        self.inner.tab_drop_preview.set(preview);
+        let slots = self.inner.tab_slots.borrow();
+        let target: Option<(usize, &str)> = preview.map(|(idx, zone)| match zone {
+            TabDropZone::Before => (idx, "tab-drop-before"),
+            TabDropZone::After => {
+                if idx + 1 < slots.len() {
+                    (idx + 1, "tab-drop-before")
+                } else {
+                    (idx, "tab-drop-after")
+                }
+            }
+            TabDropZone::Onto => (idx, "tab-drop-group"),
+        });
+        for (i, slot) in slots.iter().enumerate() {
+            let wanted = target.and_then(|(ti, cls)| (ti == i).then_some(cls));
+            for cls in ["tab-drop-before", "tab-drop-after", "tab-drop-group"] {
+                if wanted == Some(cls) {
+                    if !slot.has_css_class(cls) {
+                        slot.add_css_class(cls);
+                    }
+                } else if slot.has_css_class(cls) {
+                    slot.remove_css_class(cls);
+                }
+            }
+        }
+    }
+
+    fn clear_tab_drop_preview_if_slot(&self, slot_idx: usize) {
+        if self
+            .inner
+            .tab_drop_preview
+            .get()
+            .is_some_and(|(idx, _)| idx == slot_idx)
+        {
+            self.set_tab_drop_preview(None);
+        }
+    }
+
+    fn popup_tab_context_menu(
+        &self,
+        tid: TabId,
+        first_pane: PaneId,
+        anchor: &impl IsA<gtk4::Widget>,
+        x: f64,
+        y: f64,
+    ) {
+        let Some(ctrl) = self.inner.controller.upgrade() else {
+            return;
+        };
+        // Focus the tab first, so parameterless actions target the clicked tab.
+        let _ = ctrl.workspace.borrow_mut().focus_pane(first_pane);
+        let (tab_leaves, grouped) = ctrl
+            .workspace
+            .borrow()
+            .window(self.inner.window_id)
+            .and_then(|w| w.tabs.iter().find(|t| t.id == tid))
+            .map(|t| (t.root.leaves(), t.group.is_some()))
+            .unwrap_or_else(|| (vec![first_pane], false));
+        let attached = tab_leaves
+            .into_iter()
+            .any(|pid| ctrl.detect_pane_mux_backing(pid).ok().flatten().is_some());
+        let model = crate::action::build_tab_menu_model_for_tab(attached, grouped, tid.0);
+        self.inner.tab_menu.set_menu_model(Some(&model));
+        let point = gtk4::graphene::Point::new(x as f32, y as f32);
+        let translated = anchor
+            .compute_point(&self.inner.gtk_window, &point)
+            .unwrap_or(point);
+        let (wx, wy) = (f64::from(translated.x()), f64::from(translated.y()));
+        self.inner
+            .tab_menu
+            .set_pointing_to(Some(&gdk::Rectangle::new(
+                wx.round() as i32,
+                wy.round() as i32,
+                1,
+                1,
+            )));
+        self.inner.tab_menu.popup();
+    }
+
+    fn popup_group_dropdown(&self, group_name: &str, anchor_btn: &gtk4::Button) {
+        let Some(ctrl) = self.inner.controller.upgrade() else {
+            return;
+        };
+        let (active_tab_id, member_ids) = {
+            let ws = ctrl.workspace.borrow();
+            let Some(wm) = ws.window(self.inner.window_id) else {
+                return;
+            };
+            let members: Vec<TabId> = wm
+                .tabs
+                .iter()
+                .filter(|t| t.group.as_deref() == Some(group_name))
+                .map(|t| t.id)
+                .collect();
+            (wm.active_tab, members)
+        };
+        if member_ids.is_empty() {
+            return;
+        }
+        let label_map: HashMap<TabId, (String, String, PaneId)> = self
+            .compute_tab_labels(&ctrl, active_tab_id)
+            .into_iter()
+            .map(|(tid, lbl, sub, pane)| (tid, (lbl, sub, pane)))
+            .collect();
+
+        let vbox = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        vbox.set_margin_top(6);
+        vbox.set_margin_bottom(6);
+        vbox.set_margin_start(6);
+        vbox.set_margin_end(6);
+
+        let popover = self.inner.tab_group_popover.clone();
+        for tid in member_ids {
+            let Some((lbl, sub, first_pane)) = label_map.get(&tid).cloned() else {
+                continue;
+            };
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+            let item_btn = gtk4::Button::new();
+            item_btn.set_hexpand(true);
+            item_btn.add_css_class("flat");
+            if tid == active_tab_id {
+                item_btn.add_css_class("suggested-action");
+            }
+            let lines = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            let t_lbl = gtk4::Label::new(Some(&lbl));
+            t_lbl.set_xalign(0.0);
+            let s_lbl = gtk4::Label::new(Some(&sub));
+            s_lbl.set_xalign(0.0);
+            s_lbl.add_css_class("dim-label");
+            s_lbl.add_css_class("tab-subtitle");
+            lines.append(&t_lbl);
+            lines.append(&s_lbl);
+            item_btn.set_child(Some(&lines));
+            item_btn.set_can_focus(false);
+            {
+                let ctrl_weak = Rc::downgrade(&ctrl);
+                let pop = popover.clone();
+                item_btn.connect_clicked(move |_| {
+                    pop.popdown();
+                    if let Some(c) = ctrl_weak.upgrade() {
+                        let res = c.workspace.borrow_mut().focus_pane(first_pane);
+                        if let Ok((w, _)) = res {
+                            c.sync_ui_window(w);
+                        }
+                    }
+                });
+            }
+            // Allow dragging a session straight out of the group dropdown to
+            // reorder, split, or tear off into a new window.
+            attach_tab_drag_source(&item_btn, tid, &ctrl);
+            {
+                let click = gtk4::GestureClick::new();
+                click.set_button(gdk::BUTTON_SECONDARY);
+                let this_menu = self.clone();
+                let pop = popover.clone();
+                let anchor_for_menu = anchor_btn.clone();
+                click.connect_pressed(move |_, _, _, _| {
+                    pop.popdown();
+                    let w = f64::from(anchor_for_menu.width()) * 0.5;
+                    let h = f64::from(anchor_for_menu.height());
+                    this_menu.popup_tab_context_menu(tid, first_pane, &anchor_for_menu, w, h);
+                });
+                item_btn.add_controller(click);
+            }
+
+            let ungroup_btn = gtk4::Button::with_label("↗");
+            ungroup_btn.add_css_class("flat");
+            ungroup_btn.add_css_class("pane-close-btn");
+            ungroup_btn.set_can_focus(false);
+            ungroup_btn.set_tooltip_text(Some(crate::i18n::tr("menu_tab_remove_from_group")));
+            {
+                let ctrl_weak = Rc::downgrade(&ctrl);
+                let pop = popover.clone();
+                ungroup_btn.connect_clicked(move |_| {
+                    pop.popdown();
+                    if let Some(c) = ctrl_weak.upgrade() {
+                        c.ungroup_tab(tid);
+                    }
+                });
+            }
+
+            row.append(&item_btn);
+            row.append(&ungroup_btn);
+            vbox.append(&row);
+        }
+
+        vbox.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+        let actions_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+        let rename_btn = gtk4::Button::with_label(crate::i18n::tr("menu_group_rename"));
+        rename_btn.add_css_class("flat");
+        rename_btn.set_can_focus(false);
+        {
+            let this_ren = self.clone();
+            let gname = group_name.to_owned();
+            let pop = popover.clone();
+            rename_btn.connect_clicked(move |_| {
+                pop.popdown();
+                this_ren.show_rename_group_dialog(gname.clone());
+            });
+        }
+        let ungroup_all_btn = gtk4::Button::with_label(crate::i18n::tr("menu_group_ungroup_all"));
+        ungroup_all_btn.add_css_class("flat");
+        ungroup_all_btn.set_can_focus(false);
+        {
+            let ctrl_weak = Rc::downgrade(&ctrl);
+            let win_id = self.inner.window_id;
+            let gname = group_name.to_owned();
+            let pop = popover.clone();
+            ungroup_all_btn.connect_clicked(move |_| {
+                pop.popdown();
+                if let Some(c) = ctrl_weak.upgrade() {
+                    c.ungroup_all(win_id, &gname);
+                }
+            });
+        }
+        actions_row.append(&rename_btn);
+        actions_row.append(&ungroup_all_btn);
+        vbox.append(&actions_row);
+
+        popover.set_child(Some(&vbox));
+        let w = f64::from(anchor_btn.width());
+        let h = f64::from(anchor_btn.height());
+        let pt = gtk4::graphene::Point::new((w * 0.5) as f32, h as f32);
+        let translated = anchor_btn
+            .compute_point(&self.inner.gtk_window, &pt)
+            .unwrap_or(pt);
+        popover.set_pointing_to(Some(&gdk::Rectangle::new(
+            f64::from(translated.x()).round() as i32,
+            f64::from(translated.y()).round() as i32,
+            1,
+            1,
+        )));
+        popover.popup();
+    }
+
+    fn show_group_tabs_dialog(&self, dragged: DragPayload, target_tab: TabId) {
+        let Some(ctrl) = self.inner.controller.upgrade() else {
+            return;
+        };
+        let ctrl_ok = Rc::downgrade(&ctrl);
+        self.name_prompt(
+            crate::i18n::tr("dialog_group_tabs_title"),
+            crate::i18n::tr("dialog_group_tabs_prompt"),
+            "",
+            None,
+            None,
+            move |name| {
+                let Some(c) = ctrl_ok.upgrade() else {
+                    return;
+                };
+                match &dragged {
+                    DragPayload::Tab(src_tid) => {
+                        c.group_tabs(*src_tid, target_tab, name);
+                    }
+                    DragPayload::Pane(src_pid) => {
+                        c.move_pane_to_group(*src_pid, target_tab, name);
+                    }
+                    DragPayload::Group(..) => {}
+                }
+            },
+        );
+    }
+
+    fn show_rename_group_dialog(&self, old_name: String) {
+        let Some(ctrl) = self.inner.controller.upgrade() else {
+            return;
+        };
+        let prompt = crate::i18n::tr_fmt("dialog_rename_group_prompt", &[("name", &old_name)]);
+        let ctrl_ok = Rc::downgrade(&ctrl);
+        let win_id = self.inner.window_id;
+        let initial = old_name.clone();
+        self.name_prompt(
+            crate::i18n::tr("dialog_rename_group_title"),
+            &prompt,
+            &initial,
+            None,
+            None,
+            move |new_name| {
+                if let Some(c) = ctrl_ok.upgrade() {
+                    c.rename_tab_group(win_id, &old_name, new_name);
+                }
+            },
+        );
     }
 
     fn sync_banners(&self, ctrl: &Rc<AppController>) {
@@ -4458,11 +5033,100 @@ fn attach_escape_to_close(dialog: &gtk4::Window) {
 
 const TAB_DND_MIME: &str = "application/x-mutiny-tab";
 const PANE_DND_MIME: &str = "application/x-mutiny-pane";
+const GROUP_DND_MIME: &str = "application/x-mutiny-tab-group";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum DragPayload {
     Tab(TabId),
     Pane(PaneId),
+    Group(WindowId, String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TabDropZone {
+    Before,
+    Onto,
+    After,
+}
+
+const TAB_DROP_GAP_PX: f64 = 44.0;
+
+/// Splits a tab-bar slot horizontally into left insertion (`Before`), middle
+/// grouping (`Onto`), and right insertion (`After`). When the slot is expanded
+/// by a live insertion gap, keeps the entire opened gap in that edge zone so
+/// sliding neighboring tabs right never jitters the pointer across boundaries.
+fn tab_drop_zone(
+    x: f64,
+    slot_width: f64,
+    expanded_before: bool,
+    expanded_after: bool,
+) -> TabDropZone {
+    if slot_width <= 0.0 {
+        return TabDropZone::Onto;
+    }
+    let gap_left = if expanded_before {
+        TAB_DROP_GAP_PX
+    } else {
+        0.0
+    };
+    let gap_right = if expanded_after { TAB_DROP_GAP_PX } else { 0.0 };
+    let base_w = (slot_width - gap_left - gap_right).max(1.0);
+    let edge = (base_w * 0.28).clamp(12.0, 32.0).min(base_w * 0.42);
+    if x < gap_left + edge {
+        TabDropZone::Before
+    } else if x > slot_width - gap_right - edge {
+        TabDropZone::After
+    } else {
+        TabDropZone::Onto
+    }
+}
+
+fn tab_drop_zone_for_payload(
+    payload: Option<&DragPayload>,
+    x: f64,
+    slot_width: f64,
+    expanded_before: bool,
+    expanded_after: bool,
+) -> TabDropZone {
+    if matches!(payload, Some(DragPayload::Group(..))) {
+        let gap_left = if expanded_before {
+            TAB_DROP_GAP_PX
+        } else {
+            0.0
+        };
+        let gap_right = if expanded_after { TAB_DROP_GAP_PX } else { 0.0 };
+        let mid = gap_left + (slot_width - gap_left - gap_right).max(1.0) * 0.5;
+        return if x < mid {
+            TabDropZone::Before
+        } else {
+            TabDropZone::After
+        };
+    }
+    tab_drop_zone(x, slot_width, expanded_before, expanded_after)
+}
+
+fn format_group_chip_labels(
+    group_name: &str,
+    member_ids: &[TabId],
+    active_tab_id: TabId,
+    label_map: &HashMap<TabId, (String, String, PaneId)>,
+) -> (String, String) {
+    let count = member_ids.len();
+    let title = format!("{} ({count}) ▾", truncate_label(group_name, 16));
+    let sub = if member_ids.contains(&active_tab_id) {
+        label_map
+            .get(&active_tab_id)
+            .map(|(lbl, _, _)| truncate_label(lbl, 24))
+            .unwrap_or_default()
+    } else {
+        let names: Vec<&str> = member_ids
+            .iter()
+            .filter_map(|id| label_map.get(id).map(|(lbl, _, _)| lbl.as_str()))
+            .take(3)
+            .collect();
+        truncate_label(&names.join(", "), 24)
+    };
+    (title, sub)
 }
 
 /// Decides whether a cancelled tab/pane drag should tear off into a new window.
@@ -4662,10 +5326,56 @@ fn attach_pane_drag_source<W: IsA<gtk4::Widget>>(
     handle.add_controller(drag);
 }
 
+fn attach_group_drag_source(
+    btn: &gtk4::Button,
+    win_id: WindowId,
+    group_name: &str,
+    ctrl: &Rc<AppController>,
+) {
+    let drag = gtk4::DragSource::new();
+    drag.set_actions(gdk::DragAction::MOVE);
+    let encoded = format!("{}\t{group_name}", win_id.0);
+    drag.connect_prepare(move |_, _, _| {
+        let val_provider = gdk::ContentProvider::for_value(&glib::Value::from(encoded.as_str()));
+        let mime_provider =
+            gdk::ContentProvider::for_bytes(GROUP_DND_MIME, &glib::Bytes::from(encoded.as_bytes()));
+        Some(gdk::ContentProvider::new_union(&[
+            val_provider,
+            mime_provider,
+        ]))
+    });
+    let btn_for_icon = btn.clone();
+    let ctrl_begin = Rc::downgrade(ctrl);
+    drag.connect_drag_begin(move |src, _| {
+        if let Some(c) = ctrl_begin.upgrade() {
+            c.reset_workspace_drop_handled();
+        }
+        let paintable = gtk4::WidgetPaintable::new(Some(&btn_for_icon));
+        src.set_icon(Some(&paintable), 12, 12);
+    });
+    btn.add_controller(drag);
+}
+
+fn parse_group_drag_bytes(raw: &str) -> Option<DragPayload> {
+    let (wid_s, name) = raw.split_once('\t')?;
+    let wid = wid_s.parse::<u64>().ok()?;
+    if name.is_empty() {
+        return None;
+    }
+    Some(DragPayload::Group(WindowId(wid), name.to_owned()))
+}
+
 fn decode_local_drag_payload(drop: &gdk::Drop) -> Option<DragPayload> {
     let fmts = drop.formats();
     let local_drag = drop.drag()?;
     let local_fmts = local_drag.formats();
+    let is_group =
+        fmts.contain_mime_type(GROUP_DND_MIME) || local_fmts.contain_mime_type(GROUP_DND_MIME);
+    if is_group {
+        let val = local_drag.content().value(glib::Type::STRING).ok()?;
+        let encoded = val.get::<String>().ok()?;
+        return parse_group_drag_bytes(&encoded);
+    }
     let is_pane =
         fmts.contain_mime_type(PANE_DND_MIME) || local_fmts.contain_mime_type(PANE_DND_MIME);
     let is_tab = fmts.contain_mime_type(TAB_DND_MIME) || local_fmts.contain_mime_type(TAB_DND_MIME);
@@ -4690,8 +5400,8 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
     on_drop: F,
 ) where
     W: IsA<gtk4::Widget>,
-    C: Fn(DragPayload) -> bool + 'static,
-    M: Fn(f64, f64) + 'static,
+    C: Fn(&DragPayload) -> bool + 'static,
+    M: Fn(Option<&DragPayload>, f64, f64) + 'static,
     L: Fn() + 'static,
     F: Fn(DragPayload, f64, f64) + 'static,
 {
@@ -4702,19 +5412,24 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
     let on_drop = Rc::new(on_drop);
     let formats = gdk::ContentFormatsBuilder::new()
         .add_type(glib::Type::U64)
+        .add_type(glib::Type::STRING)
         .add_mime_type(PANE_DND_MIME)
         .add_mime_type(TAB_DND_MIME)
+        .add_mime_type(GROUP_DND_MIME)
         .build();
     let target = gtk4::DropTargetAsync::new(Some(formats), gdk::DragAction::MOVE);
 
     let accept_drop = {
         let can_drop = Rc::clone(&can_drop);
-        move |drop: &gdk::Drop| -> bool {
+        move |drop: &gdk::Drop| -> Option<Option<DragPayload>> {
             if let Some(payload) = decode_local_drag_payload(drop) {
-                return can_drop(payload);
+                return can_drop(&payload).then_some(Some(payload));
             }
             let fmts = drop.formats();
-            fmts.contain_mime_type(PANE_DND_MIME) || fmts.contain_mime_type(TAB_DND_MIME)
+            (fmts.contain_mime_type(PANE_DND_MIME)
+                || fmts.contain_mime_type(TAB_DND_MIME)
+                || fmts.contain_mime_type(GROUP_DND_MIME))
+            .then_some(None)
         }
     };
 
@@ -4722,11 +5437,11 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
     let motion_enter = Rc::clone(&on_motion);
     let leave_enter = Rc::clone(&on_leave);
     target.connect_drag_enter(move |_, drop, x, y| {
-        if !accept_enter(drop) {
+        let Some(payload) = accept_enter(drop) else {
             leave_enter();
             return gdk::DragAction::empty();
-        }
-        motion_enter(x, y);
+        };
+        motion_enter(payload.as_ref(), x, y);
         gdk::DragAction::MOVE
     });
 
@@ -4734,11 +5449,11 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
     let motion_move = Rc::clone(&on_motion);
     let leave_move = Rc::clone(&on_leave);
     target.connect_drag_motion(move |_, drop, x, y| {
-        if !accept_move(drop) {
+        let Some(payload) = accept_move(drop) else {
             leave_move();
             return gdk::DragAction::empty();
-        }
-        motion_move(x, y);
+        };
+        motion_move(payload.as_ref(), x, y);
         gdk::DragAction::MOVE
     });
 
@@ -4750,13 +5465,13 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
     let leave_drop = Rc::clone(&on_leave);
     let can_drop_final = Rc::clone(&can_drop);
     target.connect_drop(move |_, drop, x, y| {
-        leave_drop();
         // Fast in-process path: validate synchronously, finish `GdkDrop` FIRST,
         // then defer the widget-rebuilding layout mutation onto an idle callback
         // so `rebuild_from_model` never destroys the active DragSource/DropTarget
         // before `drop.finish(MOVE)` completes.
         if let Some(payload) = decode_local_drag_payload(drop) {
-            if !can_drop_final(payload) {
+            if !can_drop_final(&payload) {
+                leave_drop();
                 return false;
             }
             if let Some(c) = ctrl_weak.upgrade() {
@@ -4771,37 +5486,54 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
         }
         // Wayland/X11 compositor pipe fallback over custom MIME bytes.
         let fmts = drop.formats();
+        let is_group = fmts.contain_mime_type(GROUP_DND_MIME);
         let is_pane = fmts.contain_mime_type(PANE_DND_MIME);
         let is_tab = fmts.contain_mime_type(TAB_DND_MIME);
-        if !is_pane && !is_tab {
+        if !is_group && !is_pane && !is_tab {
+            leave_drop();
             return false;
         }
-        let mime = if is_pane { PANE_DND_MIME } else { TAB_DND_MIME };
+        let mime = if is_group {
+            GROUP_DND_MIME
+        } else if is_pane {
+            PANE_DND_MIME
+        } else {
+            TAB_DND_MIME
+        };
         let drop_cl = drop.clone();
         let ctrl_async = ctrl_weak.clone();
         let can_drop_cl = Rc::clone(&can_drop_final);
         let on_drop_cl = Rc::clone(&on_drop);
+        let leave_async = Rc::clone(&leave_drop);
         drop.read_async(
             &[mime],
             glib::Priority::DEFAULT,
             None::<&gtk4::gio::Cancellable>,
             move |res| {
                 let payload = res.ok().and_then(|(stream, _)| {
-                    stream
-                        .read_bytes(8, None::<&gtk4::gio::Cancellable>)
-                        .ok()
-                        .and_then(|b| <[u8; 8]>::try_from(b.as_ref()).ok())
-                        .map(|arr| {
-                            let id = u64::from_le_bytes(arr);
-                            if is_pane {
-                                DragPayload::Pane(PaneId(id))
-                            } else {
-                                DragPayload::Tab(TabId(id))
-                            }
-                        })
+                    if is_group {
+                        let bytes = stream
+                            .read_bytes(256, None::<&gtk4::gio::Cancellable>)
+                            .ok()?;
+                        let s = std::str::from_utf8(bytes.as_ref()).ok()?;
+                        parse_group_drag_bytes(s)
+                    } else {
+                        stream
+                            .read_bytes(8, None::<&gtk4::gio::Cancellable>)
+                            .ok()
+                            .and_then(|b| <[u8; 8]>::try_from(b.as_ref()).ok())
+                            .map(|arr| {
+                                let id = u64::from_le_bytes(arr);
+                                if is_pane {
+                                    DragPayload::Pane(PaneId(id))
+                                } else {
+                                    DragPayload::Tab(TabId(id))
+                                }
+                            })
+                    }
                 });
                 if let Some(payload) = payload
-                    && can_drop_cl(payload)
+                    && can_drop_cl(&payload)
                 {
                     if let Some(c) = ctrl_async.upgrade() {
                         c.mark_workspace_drop_handled();
@@ -4812,6 +5544,7 @@ fn attach_workspace_drop_target<W, C, M, L, F>(
                         on_drop_idle(payload, x, y);
                     });
                 } else {
+                    leave_async();
                     drop_cl.finish(gdk::DragAction::empty());
                 }
             },
@@ -4836,7 +5569,17 @@ fn ensure_compact_toolbar_css() {
     provider.load_from_string(
         "button.compact-toolbar { padding-left: 6px; padding-right: 6px; \
          padding-top: 2px; padding-bottom: 2px; min-width: 0; } \
+         box.tab-slot { padding-left: 0px; padding-right: 0px; \
+         transition: padding-left 120ms ease-out, padding-right 120ms ease-out; } \
+         box.tab-slot.tab-drop-before { padding-left: 44px; \
+         box-shadow: inset 3px 0 0 0 @theme_selected_bg_color; } \
+         box.tab-slot.tab-drop-after { padding-right: 44px; \
+         box-shadow: inset -3px 0 0 0 @theme_selected_bg_color; } \
+         box.tab-slot.tab-drop-group > button { \
+         outline: 2px solid @theme_selected_bg_color; outline-offset: -1px; \
+         background-color: alpha(@theme_selected_bg_color, 0.24); } \
          button.session-tab { min-width: 0; min-height: 0; } \
+         button.tab-group-btn { border-bottom: 2px solid alpha(@theme_selected_bg_color, 0.65); } \
          button.session-tab-compact { padding-left: 4px; padding-right: 4px; \
          padding-top: 1px; padding-bottom: 1px; } \
          button.session-tab-large { padding-left: 10px; padding-right: 10px; \
@@ -4943,11 +5686,12 @@ fn build_split_widget_inner(
                         };
                         let ws = c.workspace.borrow();
                         match payload {
-                            DragPayload::Tab(tid) => ws.can_dock_tab_into_pane(tid, pid),
-                            DragPayload::Pane(src_pid) => ws.can_move_pane_to_pane(src_pid, pid),
+                            DragPayload::Tab(tid) => ws.can_dock_tab_into_pane(*tid, pid),
+                            DragPayload::Pane(src_pid) => ws.can_move_pane_to_pane(*src_pid, pid),
+                            DragPayload::Group(..) => false,
                         }
                     },
-                    move |x, y| {
+                    move |_, x, y| {
                         let dir = split_edge_for_point(
                             x,
                             y,
@@ -4977,6 +5721,7 @@ fn build_split_widget_inner(
                             DragPayload::Pane(src_pid) => {
                                 c.move_pane_to_pane(src_pid, pid, dir);
                             }
+                            DragPayload::Group(..) => {}
                         }
                     },
                 );
@@ -5157,8 +5902,42 @@ fn truncate_label(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{should_detach_on_drag_cancel, should_detach_on_drag_end};
+    use super::{
+        DragPayload, TabDropZone, should_detach_on_drag_cancel, should_detach_on_drag_end,
+        tab_drop_zone, tab_drop_zone_for_payload,
+    };
+    use crate::topology::WindowId;
     use gtk4::gdk;
+
+    #[test]
+    fn tab_drop_zone_splits_edges_and_keeps_opened_gap_jitter_free() {
+        // Unexpanded 100px tab: left < 28 => Before, 28..=72 => Onto, > 72 => After.
+        assert_eq!(
+            tab_drop_zone(10.0, 100.0, false, false),
+            TabDropZone::Before
+        );
+        assert_eq!(tab_drop_zone(50.0, 100.0, false, false), TabDropZone::Onto);
+        assert_eq!(tab_drop_zone(90.0, 100.0, false, false), TabDropZone::After);
+
+        // Once expanded by 44px on the left (total 144px), the original x=10 and
+        // anything inside the 44px gap stays cleanly in `Before`, while moving
+        // onto the middle of the shifted button (x=94) transitions to `Onto`.
+        assert_eq!(tab_drop_zone(10.0, 144.0, true, false), TabDropZone::Before);
+        assert_eq!(tab_drop_zone(40.0, 144.0, true, false), TabDropZone::Before);
+        assert_eq!(tab_drop_zone(94.0, 144.0, true, false), TabDropZone::Onto);
+        assert_eq!(tab_drop_zone(135.0, 144.0, true, false), TabDropZone::After);
+
+        // Dragging a whole group chip always picks Before or After (never Onto).
+        let grp = DragPayload::Group(WindowId(1), String::from("Infra"));
+        assert_eq!(
+            tab_drop_zone_for_payload(Some(&grp), 40.0, 100.0, false, false),
+            TabDropZone::Before
+        );
+        assert_eq!(
+            tab_drop_zone_for_payload(Some(&grp), 60.0, 100.0, false, false),
+            TabDropZone::After
+        );
+    }
 
     #[test]
     fn drag_cancel_tear_off_handles_wayland_error_and_in_window_guard() {

@@ -203,5 +203,30 @@ fn drag_operations_work_through_the_controller() {
     assert_eq!(order(), vec![t3, t1, t2]);
     assert!(ctrl.detach_tab(detached.1).is_err());
 
+    // Between-slot reorder & tab grouping through AppController.
+    assert!(ctrl.move_tab_to_slot(t3, w, 2));
+    assert_eq!(order(), vec![t1, t3, t2]);
+    assert!(ctrl.group_tabs(t2, t1, "Cluster"));
+    assert_eq!(order(), vec![t1, t2, t3]);
+    assert!(ctrl.move_group_to_slot(w, "Cluster", 3));
+    assert_eq!(order(), vec![t3, t1, t2]);
+    assert!(ctrl.rename_tab_group(w, "Cluster", "Edge"));
+    assert_eq!(
+        ctrl.workspace.borrow().window(w).unwrap().tabs[1]
+            .group
+            .as_deref(),
+        Some("Edge")
+    );
+    assert!(ctrl.ungroup_all(w, "Edge"));
+    assert!(
+        ctrl.workspace
+            .borrow()
+            .window(w)
+            .unwrap()
+            .tabs
+            .iter()
+            .all(|t| t.group.is_none())
+    );
+
     let _ = std::fs::remove_dir_all(&dir);
 }
