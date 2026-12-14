@@ -167,6 +167,8 @@
   "menu_haven": "_Haven",
   "menu_open_session": "Sitzung öffnen",
   "menu_pane": "_Bereich",
+  "menu_pane_copy_link": "Linkadresse kopieren",
+  "menu_pane_open_link": "Link öffnen",
   "menu_session": "_Sitzung",
   "menu_session_exited_suffix": "{label} (beendet)",
   "menu_sessions_browse_all": "Alle Sitzungen durchsuchen…",

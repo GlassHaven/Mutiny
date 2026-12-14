@@ -167,6 +167,8 @@
   "menu_haven": "_Haven",
   "menu_open_session": "সেশন খুলুন",
   "menu_pane": "পেন (_P)",
+  "menu_pane_copy_link": "লিংকের ঠিকানা কপি করুন",
+  "menu_pane_open_link": "লিংক খুলুন",
   "menu_session": "সেশন (_S)",
   "menu_session_exited_suffix": "{label} (সমাপ্ত)",
   "menu_sessions_browse_all": "সব সেশন দেখুন…",

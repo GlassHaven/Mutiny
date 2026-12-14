@@ -13,10 +13,10 @@ use gtk4::pango;
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
 
-use crate::action::{build_context_menu_model, build_context_menu_model_for_pane};
+use crate::action::{build_context_menu_model, build_context_menu_model_for_pane_with_link};
 use crate::app::AppController;
 use crate::config::ResolvedConfig;
-use crate::engine::{GridSize, KeyInput, KeyKind};
+use crate::engine::{GridSize, KeyInput, KeyKind, TerminalLink};
 use crate::graphics::{Image, ImageFormat};
 use crate::topology::{PaneId, SplitDirection};
 
@@ -71,6 +71,16 @@ mod imp {
         pub rows_rebuilt: Cell<usize>,
         /// Highlighted edge half while a tab or pane is hovered over this terminal.
         pub drop_preview_dir: Cell<Option<SplitDirection>>,
+        /// Link currently underlined under the pointer while Ctrl (or Cmd on macOS) is held.
+        pub hovered_link: RefCell<Option<TerminalLink>>,
+        /// Whether the pointer is currently inside this terminal view.
+        pub pointer_inside: Cell<bool>,
+        /// Whether Ctrl (or Cmd on macOS) is currently held for link activation.
+        pub ctrl_held: Cell<bool>,
+        /// Link URI latched at `drag_begin` during a `Ctrl+Click`.
+        pub drag_ctrl_link: RefCell<Option<String>>,
+        /// Link URI under the pointer when the right-click context menu opened.
+        pub context_link_uri: RefCell<Option<String>>,
     }
 
     #[glib::object_subclass]
@@ -296,6 +306,31 @@ impl TerminalView {
     }
 
     fn install_controllers(&self) {
+        let pane_actions = gtk4::gio::SimpleActionGroup::new();
+        let open_link = gtk4::gio::SimpleAction::new("open-link", None);
+        let view_weak = self.downgrade();
+        open_link.connect_activate(move |_, _| {
+            if let Some(view) = view_weak.upgrade()
+                && let Some(uri) = view.imp().context_link_uri.borrow().clone()
+            {
+                open_terminal_uri(&view, &uri);
+            }
+        });
+        pane_actions.add_action(&open_link);
+
+        let copy_link = gtk4::gio::SimpleAction::new("copy-link", None);
+        let view_weak = self.downgrade();
+        copy_link.connect_activate(move |_, _| {
+            if let Some(view) = view_weak.upgrade()
+                && let Some(uri) = view.imp().context_link_uri.borrow().clone()
+                && let Some(display) = gdk::Display::default()
+            {
+                display.clipboard().set_text(&uri);
+            }
+        });
+        pane_actions.add_action(&copy_link);
+        self.insert_action_group("pane", Some(&pane_actions));
+
         let key_ctrl = gtk4::EventControllerKey::new();
 
         // IME: dead keys, compose sequences, and CJK input. IMMulticontext
@@ -329,7 +364,14 @@ impl TerminalView {
         let focus = gtk4::EventControllerFocus::new();
         focus.connect_enter(move |_| im_focus.focus_in());
         let im_leave = im.clone();
-        focus.connect_leave(move |_| im_leave.focus_out());
+        let view_weak = self.downgrade();
+        focus.connect_leave(move |_| {
+            im_leave.focus_out();
+            if let Some(view) = view_weak.upgrade() {
+                view.imp().ctrl_held.set(false);
+                view.clear_hovered_link();
+            }
+        });
         self.add_controller(focus);
         *self.imp().im_context.borrow_mut() = Some(im);
 
@@ -338,11 +380,26 @@ impl TerminalView {
             let Some(view) = view_weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
+            if is_link_modifier_key(keyval) {
+                view.imp().ctrl_held.set(true);
+                view.refresh_hovered_link();
+            }
             view.on_key_pressed(keyval, state)
+        });
+        let view_weak = self.downgrade();
+        key_ctrl.connect_key_released(move |_, keyval, _keycode, _state| {
+            if let Some(view) = view_weak.upgrade()
+                && is_link_modifier_key(keyval)
+            {
+                view.imp().ctrl_held.set(false);
+                view.clear_hovered_link();
+            }
         });
         self.add_controller(key_ctrl);
 
         // Left-click focuses pane and clears selection; drag selects into Primary Selection.
+        // Ctrl+Click (Cmd+Click on macOS) opens URLs and OSC 8 hyperlinks even when
+        // a terminal program (such as tmux) owns mouse reporting.
         let drag = gtk4::GestureDrag::new();
         drag.set_button(gdk::BUTTON_PRIMARY);
         let view_weak = self.downgrade();
@@ -355,13 +412,24 @@ impl TerminalView {
             view.imp().pointer_px.set((start_x, start_y));
             if let (Some(pid), Some(ctrl)) = (view.pane_id(), view.upgrade_controller()) {
                 let _ = ctrl.workspace.borrow_mut().focus_pane(pid);
-                let shift = gesture
+                let mods = gesture
                     .current_event()
-                    .map(|e| e.modifier_state().contains(gdk::ModifierType::SHIFT_MASK))
-                    .unwrap_or(false);
+                    .map(|e| e.modifier_state())
+                    .unwrap_or_else(gdk::ModifierType::empty);
+                let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
+                let link_mod = is_link_modifier(mods);
                 let (col, row) = view.px_to_cell(start_x, start_y);
                 let mut ws = ctrl.workspace.borrow_mut();
                 if let Some(eng) = ws.pane_mut(pid) {
+                    if link_mod
+                        && !shift
+                        && let Some(link) = eng.link_at_viewport_cell(col, row)
+                    {
+                        view.imp().drag_forwarded_to_pty.set(false);
+                        *view.imp().drag_ctrl_link.borrow_mut() = Some(link.uri);
+                        return;
+                    }
+                    *view.imp().drag_ctrl_link.borrow_mut() = None;
                     let forward = eng.mouse_mode() && !shift;
                     view.imp().drag_forwarded_to_pty.set(forward);
                     if forward {
@@ -374,6 +442,7 @@ impl TerminalView {
                     }
                     eng.clear_selection();
                 } else {
+                    *view.imp().drag_ctrl_link.borrow_mut() = None;
                     view.imp().drag_forwarded_to_pty.set(false);
                 }
                 drop(ws);
@@ -388,6 +457,12 @@ impl TerminalView {
             };
             let (sx, sy) = view.imp().drag_origin_px.get();
             view.imp().pointer_px.set((sx + off_x, sy + off_y));
+            if view.imp().drag_ctrl_link.borrow().is_some() {
+                if off_x.hypot(off_y) >= 6.0 {
+                    *view.imp().drag_ctrl_link.borrow_mut() = None;
+                }
+                return;
+            }
             if view.imp().drag_forwarded_to_pty.get() {
                 if let (Some(pid), Some(ctrl)) = (view.pane_id(), view.upgrade_controller()) {
                     let mut ws = ctrl.workspace.borrow_mut();
@@ -428,7 +503,14 @@ impl TerminalView {
             let Some(view) = view_weak.upgrade() else {
                 return;
             };
+            let ctrl_link = view.imp().drag_ctrl_link.borrow_mut().take();
             let forward = view.imp().drag_forwarded_to_pty.replace(false);
+            if let Some(uri) = ctrl_link {
+                if off_x.hypot(off_y) < 6.0 {
+                    open_terminal_uri(&view, &uri);
+                }
+                return;
+            }
             if let (Some(pid), Some(ctrl)) = (view.pane_id(), view.upgrade_controller()) {
                 let (sx, sy) = view.imp().drag_origin_px.get();
                 let (col, row) = view.px_to_cell(sx + off_x, sy + off_y);
@@ -493,25 +575,64 @@ impl TerminalView {
             };
             view.grab_focus();
             let mut attached = false;
+            let mut link_uri: Option<String> = None;
             if let (Some(pid), Some(ctrl)) = (view.pane_id(), view.upgrade_controller()) {
                 let _ = ctrl.workspace.borrow_mut().focus_pane(pid);
                 attached = ctrl.detect_pane_mux_backing(pid).ok().flatten().is_some();
+                let (col, row) = view.px_to_cell(x, y);
+                link_uri = ctrl
+                    .workspace
+                    .borrow()
+                    .pane(pid)
+                    .and_then(|eng| eng.link_at_viewport_cell(col, row))
+                    .map(|link| link.uri);
             }
+            let has_link = link_uri.is_some();
+            *view.imp().context_link_uri.borrow_mut() = link_uri;
             if let Some(popover) = view.imp().context_popover.borrow().as_ref() {
-                popover.set_menu_model(Some(&build_context_menu_model_for_pane(attached)));
+                popover.set_menu_model(Some(&build_context_menu_model_for_pane_with_link(
+                    attached, has_link,
+                )));
                 popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
                 popover.popup();
             }
         });
         self.add_controller(secondary);
 
-        // Track the pointer so a wheel event knows which cell it is over. A
-        // scroll event carries no coordinates of its own.
+        // Track the pointer so wheel events and Ctrl+hover link highlighting
+        // know which cell the cursor is over.
         let motion = gtk4::EventControllerMotion::new();
         let view_weak = self.downgrade();
-        motion.connect_motion(move |_, x, y| {
+        motion.connect_enter(move |controller, x, y| {
             if let Some(view) = view_weak.upgrade() {
+                view.imp().pointer_inside.set(true);
                 view.imp().pointer_px.set((x, y));
+                if let Some(ev) = controller.current_event() {
+                    view.imp()
+                        .ctrl_held
+                        .set(is_link_modifier(ev.modifier_state()));
+                }
+                view.refresh_hovered_link();
+            }
+        });
+        let view_weak = self.downgrade();
+        motion.connect_motion(move |controller, x, y| {
+            if let Some(view) = view_weak.upgrade() {
+                view.imp().pointer_inside.set(true);
+                view.imp().pointer_px.set((x, y));
+                if let Some(ev) = controller.current_event() {
+                    view.imp()
+                        .ctrl_held
+                        .set(is_link_modifier(ev.modifier_state()));
+                }
+                view.refresh_hovered_link();
+            }
+        });
+        let view_weak = self.downgrade();
+        motion.connect_leave(move |_| {
+            if let Some(view) = view_weak.upgrade() {
+                view.imp().pointer_inside.set(false);
+                view.clear_hovered_link();
             }
         });
         self.add_controller(motion);
@@ -902,6 +1023,25 @@ impl TerminalView {
         }
         self.imp().rows_rebuilt.set(rebuilt);
 
+        // Hovered Ctrl+link underline overlay. Drawn over cached row nodes so
+        // moving the pointer over links does not invalidate row caches.
+        if let Some(link) = self.imp().hovered_link.borrow().as_ref() {
+            let link_rgba = rgb_to_gdk(cfg.accent, 0.95);
+            for &(row_idx, start_col, end_col) in &link.spans {
+                if row_idx >= rows || start_col >= cols {
+                    continue;
+                }
+                let clamped_end = end_col.min(cols - 1);
+                if clamped_end < start_col {
+                    continue;
+                }
+                let ux = padding + (start_col as f32) * cw;
+                let uy = padding + (row_idx as f32) * ch + ch - 1.5;
+                let uw = ((clamped_end - start_col + 1) as f32) * cw;
+                snapshot.append_color(&link_rgba, &graphene::Rect::new(ux, uy, uw, 1.5));
+            }
+        }
+
         // Pass 3: Cursor (visible when at bottom of scrollback)
         if display_offset == 0 {
             let cursor_pt = grid.cursor.point;
@@ -1047,6 +1187,69 @@ impl TerminalView {
         self.imp().row_cache.borrow_mut().clear();
         *self.imp().cache_key.borrow_mut() = None;
     }
+
+    fn clear_hovered_link(&self) {
+        if self.imp().hovered_link.borrow_mut().take().is_some() {
+            self.set_cursor(None);
+            self.set_tooltip_text(None);
+            self.queue_draw();
+        }
+    }
+
+    fn refresh_hovered_link(&self) {
+        if !self.imp().pointer_inside.get() || !self.imp().ctrl_held.get() {
+            self.clear_hovered_link();
+            return;
+        }
+        let (px, py) = self.imp().pointer_px.get();
+        let (col, row) = self.px_to_cell(px, py);
+        let next = self
+            .pane_id()
+            .zip(self.upgrade_controller())
+            .and_then(|(pid, ctrl)| {
+                ctrl.workspace
+                    .borrow()
+                    .pane(pid)
+                    .and_then(|eng| eng.link_at_viewport_cell(col, row))
+            });
+        let changed = *self.imp().hovered_link.borrow() != next;
+        if changed {
+            let tip = next.as_ref().map(|l| l.uri.clone());
+            let has_link = next.is_some();
+            *self.imp().hovered_link.borrow_mut() = next;
+            if has_link {
+                self.set_cursor(gdk::Cursor::from_name("pointer", None).as_ref());
+                self.set_tooltip_text(tip.as_deref());
+            } else {
+                self.set_cursor(None);
+                self.set_tooltip_text(None);
+            }
+            self.queue_draw();
+        }
+    }
+}
+
+fn is_link_modifier(mods: gdk::ModifierType) -> bool {
+    mods.contains(gdk::ModifierType::CONTROL_MASK)
+        || (cfg!(target_os = "macos") && mods.contains(gdk::ModifierType::META_MASK))
+}
+
+fn is_link_modifier_key(keyval: gdk::Key) -> bool {
+    matches!(keyval, gdk::Key::Control_L | gdk::Key::Control_R)
+        || (cfg!(target_os = "macos") && matches!(keyval, gdk::Key::Meta_L | gdk::Key::Meta_R))
+}
+
+fn open_terminal_uri(view: &TerminalView, uri: &str) {
+    if !crate::engine::is_safe_terminal_uri(uri) {
+        return;
+    }
+    let parent = view.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
+    let launcher = gtk4::UriLauncher::new(uri);
+    launcher.launch(parent.as_ref(), gtk4::gio::Cancellable::NONE, |res| {
+        if let Err(err) = res {
+            eprintln!("warning: failed to launch URI: {err}");
+        }
+    });
 }
 
 /// Maps a pointer position `(x, y)` inside a `width x height` terminal canvas

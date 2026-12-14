@@ -167,6 +167,8 @@
   "menu_haven": "_Haven",
   "menu_open_session": "Открыть сессию",
   "menu_pane": "_Панель",
+  "menu_pane_copy_link": "Копировать адрес ссылки",
+  "menu_pane_open_link": "Открыть ссылку",
   "menu_session": "_Сессия",
   "menu_session_exited_suffix": "{label} (завершена)",
   "menu_sessions_browse_all": "Просмотреть все сессии…",

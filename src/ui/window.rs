@@ -446,6 +446,7 @@ impl MutinyWindow {
         let pairing_label = gtk4::Label::new(None);
         pairing_label.set_hexpand(true);
         pairing_label.set_xalign(0.0);
+        pairing_label.set_selectable(true);
         pairing_bar.append(&pairing_label);
 
         let pairing_mode_dropdown = gtk4::DropDown::from_strings(&[
@@ -477,6 +478,7 @@ impl MutinyWindow {
         shared_offer_label.set_hexpand(true);
         shared_offer_label.set_xalign(0.0);
         shared_offer_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        shared_offer_label.set_selectable(true);
         shared_offer_bar.append(&shared_offer_label);
 
         let shared_offer_pair_btn = gtk4::Button::with_label(crate::i18n::tr("common_pair"));
@@ -499,6 +501,7 @@ impl MutinyWindow {
         let consent_label = gtk4::Label::new(None);
         consent_label.set_hexpand(true);
         consent_label.set_xalign(0.0);
+        consent_label.set_selectable(true);
         consent_bar.append(&consent_label);
 
         let send_haven_btn = gtk4::Button::with_label(crate::i18n::tr("bar_consent_send_haven"));
@@ -561,6 +564,7 @@ impl MutinyWindow {
         let notice_label = gtk4::Label::new(None);
         notice_label.set_hexpand(true);
         notice_label.set_xalign(0.0);
+        notice_label.set_selectable(true);
         let ack_btn = gtk4::Button::with_label(crate::i18n::tr("bar_notice_ack"));
         ack_btn.set_can_focus(false);
         notice_bar.append(&notice_label);
@@ -2386,10 +2390,13 @@ impl MutinyWindow {
                 self.inner.pairing_mode_dropdown.set_selected(0);
             }
             let addr_str = remote_addr.to_string();
-            self.inner.pairing_label.set_text(&crate::i18n::tr_fmt(
+            let text = crate::i18n::tr_fmt(
                 "bar_pair_prompt",
                 &[("client", &client_name), ("addr", &addr_str)],
-            ));
+            );
+            if self.inner.pairing_label.text().as_str() != text {
+                self.inner.pairing_label.set_text(&text);
+            }
             self.inner.pairing_bar.set_visible(true);
         } else {
             self.inner.active_pairing_id.set(None);
@@ -2397,14 +2404,17 @@ impl MutinyWindow {
         }
 
         if let Some(offer) = ctrl.active_shared_pair_offer() {
-            self.inner.shared_offer_label.set_text(&crate::i18n::tr_fmt(
+            let text = crate::i18n::tr_fmt(
                 "bar_shared_offer_prompt",
                 &[
                     ("label", &offer.label),
                     ("session", &offer.session_name),
                     ("url", &offer.url),
                 ],
-            ));
+            );
+            if self.inner.shared_offer_label.text().as_str() != text {
+                self.inner.shared_offer_label.set_text(&text);
+            }
             self.inner.shared_offer_bar.set_visible(true);
         } else {
             self.inner.shared_offer_bar.set_visible(false);
@@ -2446,7 +2456,7 @@ impl MutinyWindow {
                 }
                 _ => crate::i18n::tr("bar_consent_tier_act"),
             };
-            self.inner.consent_label.set_text(&crate::i18n::tr_fmt(
+            let text = crate::i18n::tr_fmt(
                 "bar_consent_prompt",
                 &[
                     ("client", &client),
@@ -2454,7 +2464,10 @@ impl MutinyWindow {
                     ("verb", &verb),
                     ("detail", &detail),
                 ],
-            ));
+            );
+            if self.inner.consent_label.text().as_str() != text {
+                self.inner.consent_label.set_text(&text);
+            }
             self.inner.consent_bar.set_visible(true);
         } else {
             self.inner.active_consent_id.set(None);
@@ -2517,10 +2530,13 @@ impl MutinyWindow {
                 })
         };
         if let Some((pane_title, msg)) = active_notice {
-            self.inner.notice_label.set_text(&crate::i18n::tr_fmt(
+            let text = crate::i18n::tr_fmt(
                 "bar_notice_label",
                 &[("pane", &pane_title), ("message", &msg)],
-            ));
+            );
+            if self.inner.notice_label.text().as_str() != text {
+                self.inner.notice_label.set_text(&text);
+            }
             self.inner.notice_bar.set_visible(true);
         } else {
             self.inner.notice_bar.set_visible(false);

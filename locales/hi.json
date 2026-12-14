@@ -167,6 +167,8 @@
   "menu_haven": "_Haven",
   "menu_open_session": "सत्र खोलें",
   "menu_pane": "पैन (_P)",
+  "menu_pane_copy_link": "लिंक पता कॉपी करें",
+  "menu_pane_open_link": "लिंक खोलें",
   "menu_session": "सत्र (_S)",
   "menu_session_exited_suffix": "{label} (समाप्त)",
   "menu_sessions_browse_all": "सभी सत्र ब्राउज़ करें…",

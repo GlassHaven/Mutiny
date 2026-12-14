@@ -167,6 +167,8 @@
   "menu_haven": "_Haven",
   "menu_open_session": "セッションを開く",
   "menu_pane": "ペイン(_P)",
+  "menu_pane_copy_link": "リンクのアドレスをコピー",
+  "menu_pane_open_link": "リンクを開く",
   "menu_session": "セッション(_S)",
   "menu_session_exited_suffix": "{label} (終了済み)",
   "menu_sessions_browse_all": "すべてのセッションを表示…",

@@ -255,6 +255,111 @@ pub struct SearchProgress {
     pub restarted: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TerminalLink {
+    pub uri: String,
+    /// Inclusive viewport spans `(viewport_row, start_col, end_col_inclusive)`.
+    pub spans: Vec<(usize, usize, usize)>,
+}
+
+/// Validates that a terminal link URI uses an explicitly safe external scheme.
+pub fn is_safe_terminal_uri(uri: &str) -> bool {
+    if uri.is_empty() || uri.len() > 4096 || uri.chars().any(char::is_control) {
+        return false;
+    }
+    let lower = uri.to_ascii_lowercase();
+    if let Some(rest) = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+        .or_else(|| lower.strip_prefix("file://"))
+    {
+        return !rest.is_empty() && !rest.starts_with(char::is_whitespace);
+    }
+    if let Some(rest) = lower.strip_prefix("mailto:") {
+        return !rest.is_empty() && rest.contains('@');
+    }
+    false
+}
+
+fn is_url_stopper(ch: char) -> bool {
+    ch.is_whitespace()
+        || ch.is_control()
+        || matches!(ch, '<' | '>' | '"' | '\'' | '`')
+        || ('\u{2500}'..='\u{257F}').contains(&ch)
+}
+
+/// Finds a plain-text `https://`, `http://`, or `file://` URL covering
+/// `target_idx` inside `chars`, trimming trailing sentence punctuation while
+/// preserving balanced parentheses/brackets inside the URL.
+fn find_url_at_char_index(chars: &[char], target_idx: usize) -> Option<(String, usize, usize)> {
+    if target_idx >= chars.len() || is_url_stopper(chars[target_idx]) {
+        return None;
+    }
+    // Walk left to the start of the non-stopper token.
+    let mut tok_start = target_idx;
+    while tok_start > 0 && !is_url_stopper(chars[tok_start - 1]) {
+        tok_start -= 1;
+    }
+    let mut tok_end = target_idx + 1;
+    while tok_end < chars.len() && !is_url_stopper(chars[tok_end]) {
+        tok_end += 1;
+    }
+    let token: String = chars[tok_start..tok_end].iter().collect();
+    let lower = token.to_ascii_lowercase();
+
+    // Find the last scheme start at or before `target_idx` inside the token
+    // (handles leading wrappers like `(https://...)` or `[https://...]`).
+    let rel_target = target_idx - tok_start;
+    let mut best_start: Option<usize> = None;
+    for scheme in ["https://", "http://", "file://"] {
+        let mut search_from = 0usize;
+        while let Some(pos) = lower[search_from..].find(scheme) {
+            let byte_pos = search_from + pos;
+            let char_pos = token[..byte_pos].chars().count();
+            if char_pos <= rel_target {
+                best_start = Some(best_start.map_or(char_pos, |b| b.max(char_pos)));
+            }
+            search_from = byte_pos + scheme.len();
+        }
+    }
+    let url_start = tok_start + best_start?;
+    let mut url_end = tok_end;
+
+    // Trim trailing sentence punctuation and unmatched closing brackets.
+    while url_end > url_start {
+        let last = chars[url_end - 1];
+        if matches!(last, '.' | ',' | ';' | ':' | '!' | '?') {
+            url_end -= 1;
+            continue;
+        }
+        let matching_open = match last {
+            ')' => Some('('),
+            ']' => Some('['),
+            '}' => Some('{'),
+            _ => None,
+        };
+        if let Some(open) = matching_open {
+            let slice = &chars[url_start..url_end];
+            let opens = slice.iter().filter(|&&c| c == open).count();
+            let closes = slice.iter().filter(|&&c| c == last).count();
+            if closes > opens {
+                url_end -= 1;
+                continue;
+            }
+        }
+        break;
+    }
+
+    if target_idx < url_start || target_idx >= url_end {
+        return None;
+    }
+    let uri: String = chars[url_start..url_end].iter().collect();
+    if !is_safe_terminal_uri(&uri) {
+        return None;
+    }
+    Some((uri, url_start, url_end))
+}
+
 #[derive(Debug, Clone)]
 pub enum EngineNotification {
     TitleChanged(String),
@@ -1044,6 +1149,122 @@ impl PaneEngine {
 
     pub fn clear_selection(&mut self) {
         self.term.selection = None;
+    }
+
+    /// Resolves a clickable OSC 8 hyperlink or plain-text URL (`http://`,
+    /// `https://`, `file://`, `mailto:`) under viewport cell `(col, viewport_row)`,
+    /// including URLs that soft-wrap across adjacent rows.
+    pub fn link_at_viewport_cell(&self, col: usize, viewport_row: usize) -> Option<TerminalLink> {
+        if self.size.cols == 0 || self.size.rows == 0 {
+            return None;
+        }
+        if col >= self.size.cols || viewport_row >= self.size.rows {
+            return None;
+        }
+        let grid = self.term.grid();
+        let offset = grid.display_offset() as i32;
+        let line_for = |vr: usize| Line(vr as i32 - offset);
+
+        // 1. Prefer explicit OSC 8 hyperlink metadata stored on the cell.
+        let target_cell = &grid[line_for(viewport_row)][Column(col)];
+        if let Some(hl) = target_cell.hyperlink()
+            && is_safe_terminal_uri(hl.uri())
+        {
+            let target_id = hl.id().to_owned();
+            let target_uri = hl.uri().to_owned();
+            let matches_hl = |c: &alacritty_terminal::term::cell::Cell| -> bool {
+                c.hyperlink().is_some_and(|other| {
+                    if !target_id.is_empty() && !other.id().is_empty() {
+                        other.id() == target_id && other.uri() == target_uri
+                    } else {
+                        other.uri() == target_uri
+                    }
+                })
+            };
+            let mut spans = Vec::new();
+            for vr in 0..self.size.rows {
+                let row = &grid[line_for(vr)];
+                let mut c = 0usize;
+                while c < self.size.cols {
+                    if matches_hl(&row[Column(c)]) {
+                        let start = c;
+                        while c + 1 < self.size.cols && matches_hl(&row[Column(c + 1)]) {
+                            c += 1;
+                        }
+                        spans.push((vr, start, c));
+                    }
+                    c += 1;
+                }
+            }
+            if !spans.is_empty() {
+                return Some(TerminalLink {
+                    uri: target_uri,
+                    spans,
+                });
+            }
+        }
+
+        // 2. Fall back to plain-text URLs across the logically wrapped line.
+        use alacritty_terminal::term::cell::Flags;
+        let mut start_row = viewport_row;
+        while start_row > 0 {
+            let prev = &grid[line_for(start_row - 1)];
+            if prev[Column(self.size.cols - 1)]
+                .flags
+                .contains(Flags::WRAPLINE)
+            {
+                start_row -= 1;
+            } else {
+                break;
+            }
+        }
+        let mut end_row = viewport_row;
+        while end_row + 1 < self.size.rows {
+            let cur = &grid[line_for(end_row)];
+            if cur[Column(self.size.cols - 1)]
+                .flags
+                .contains(Flags::WRAPLINE)
+            {
+                end_row += 1;
+            } else {
+                break;
+            }
+        }
+
+        let mut chars: Vec<char> = Vec::new();
+        let mut coords: Vec<(usize, usize)> = Vec::new();
+        let mut target_idx: Option<usize> = None;
+        for vr in start_row..=end_row {
+            let row = &grid[line_for(vr)];
+            for c in 0..self.size.cols {
+                let cell = &row[Column(c)];
+                if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                    if vr == viewport_row && c == col && !chars.is_empty() {
+                        target_idx = Some(chars.len() - 1);
+                    }
+                    continue;
+                }
+                if vr == viewport_row && c == col {
+                    target_idx = Some(chars.len());
+                }
+                chars.push(cell.c);
+                coords.push((vr, c));
+            }
+        }
+        let target_idx = target_idx?;
+        let (uri, start_i, end_i) = find_url_at_char_index(&chars, target_idx)?;
+        let mut spans: Vec<(usize, usize, usize)> = Vec::new();
+        for &(vr, c) in &coords[start_i..end_i] {
+            if let Some(last) = spans.last_mut()
+                && last.0 == vr
+                && c == last.2 + 1
+            {
+                last.2 = c;
+            } else {
+                spans.push((vr, c, c));
+            }
+        }
+        Some(TerminalLink { uri, spans })
     }
 
     pub fn write_to_pty(&mut self, data: &[u8]) -> io::Result<()> {
@@ -2524,5 +2745,44 @@ mod tests {
         engine.cancel_search();
         assert!(engine.search().is_none());
         assert!(engine.advance_search(64).is_none());
+    }
+
+    #[test]
+    fn link_at_viewport_cell_detects_osc8_wrapped_urls_and_rejects_unsafe_schemes() {
+        let mut eng = PaneEngine::new_headless(40, 8);
+        // Line 0: OSC 8 hyperlink.
+        eng.advance_bytes(b"\x1b]8;;https://example.com/docs\x1b\\open docs\x1b]8;;\x1b\\\r\n");
+        // Line 1: Plain URL wrapped in parentheses + trailing period.
+        eng.advance_bytes(b"See (https://example.com/a_(b)).\r\n");
+        // Line 2-3: Long URL soft-wrapping across 40 columns.
+        eng.advance_bytes(b"url: https://example.com/very/long/path/that/wraps/cleanly\r\n");
+        // Line 4: Unsafe OSC 8 scheme must be ignored.
+        eng.advance_bytes(b"\x1b]8;;javascript:alert(1)\x1b\\bad\x1b]8;;\x1b\\\r\n");
+
+        let osc8 = eng
+            .link_at_viewport_cell(2, 0)
+            .expect("OSC 8 link must be detected");
+        assert_eq!(osc8.uri, "https://example.com/docs");
+        assert_eq!(osc8.spans, vec![(0, 0, 8)]);
+
+        let paren = eng
+            .link_at_viewport_cell(10, 1)
+            .expect("plain URL with balanced parens must be detected");
+        assert_eq!(paren.uri, "https://example.com/a_(b)");
+
+        let wrapped = eng
+            .link_at_viewport_cell(5, 3)
+            .expect("wrapped URL must be detected from continuation row");
+        assert_eq!(
+            wrapped.uri,
+            "https://example.com/very/long/path/that/wraps/cleanly"
+        );
+        assert_eq!(wrapped.spans.len(), 2);
+
+        assert_eq!(
+            eng.link_at_viewport_cell(1, 4),
+            None,
+            "unsafe javascript: scheme must be rejected"
+        );
     }
 }

@@ -246,6 +246,44 @@
      }
     },
     {
+     "name": "menu_pane_copy_link",
+     "en": "Copy Link Address",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "نسخ عنوان الرابط",
+      "bn": "লিংকের ঠিকানা কপি করুন",
+      "de": "Linkadresse kopieren",
+      "es": "Copiar dirección del enlace",
+      "fr": "Copier l’adresse du lien",
+      "hi": "लिंक पता कॉपी करें",
+      "ja": "リンクのアドレスをコピー",
+      "ko": "링크 주소 복사",
+      "pt": "Copiar endereço do link",
+      "ru": "Копировать адрес ссылки",
+      "zh": "复制链接地址"
+     }
+    },
+    {
+     "name": "menu_pane_open_link",
+     "en": "Open Link",
+     "comment": "Menus",
+     "args": [],
+     "t": {
+      "ar": "فتح الرابط",
+      "bn": "লিংক খুলুন",
+      "de": "Link öffnen",
+      "es": "Abrir enlace",
+      "fr": "Ouvrir le lien",
+      "hi": "लिंक खोलें",
+      "ja": "リンクを開く",
+      "ko": "링크 열기",
+      "pt": "Abrir link",
+      "ru": "Открыть ссылку",
+      "zh": "打开链接"
+     }
+    },
+    {
      "name": "menu_session",
      "en": "_Session",
      "comment": "Menus",

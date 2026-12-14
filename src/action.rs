@@ -900,19 +900,46 @@ pub fn populate_sessions_menu(menu: &gio::Menu, inventory: &crate::mux::MuxInven
     menu.append_item(&picker);
 }
 
+/// Pane-local context-menu actions registered on each `TerminalView`.
+pub const PANE_OPEN_LINK_ACTION: &str = "pane.open-link";
+pub const PANE_COPY_LINK_ACTION: &str = "pane.copy-link";
+
 pub fn build_context_menu_model() -> gio::Menu {
     build_context_menu_model_for_pane(false)
 }
 
 pub fn build_context_menu_model_for_pane(attached: bool) -> gio::Menu {
+    build_context_menu_model_for_pane_with_link(attached, false)
+}
+
+pub fn build_context_menu_model_for_pane_with_link(attached: bool, has_link: bool) -> gio::Menu {
     let menu = gio::Menu::new();
+    let target = if has_link {
+        let links = gio::Menu::new();
+        links.append(
+            Some(crate::i18n::tr("menu_pane_open_link")),
+            Some(PANE_OPEN_LINK_ACTION),
+        );
+        links.append(
+            Some(crate::i18n::tr("menu_pane_copy_link")),
+            Some(PANE_COPY_LINK_ACTION),
+        );
+        menu.append_section(None, &links);
+        gio::Menu::new()
+    } else {
+        menu.clone()
+    };
+
     for action in ACTIONS.iter().filter(|a| a.in_context_menu) {
         let label = if action.id == ActionId::ClosePane && attached {
             crate::i18n::tr("menu_close_pane_keeps_running")
         } else {
             action.localized_title()
         };
-        menu.append(Some(label), Some(&action.gtk_detailed_name()));
+        target.append(Some(label), Some(&action.gtk_detailed_name()));
+    }
+    if has_link {
+        menu.append_section(None, &target);
     }
     menu
 }
@@ -965,5 +992,37 @@ mod tests {
         let audit = filter_palette("ctrl+shift+j");
         assert_eq!(audit.len(), 1);
         assert_eq!(audit[0].id, ActionId::AgentAudit);
+    }
+
+    #[test]
+    fn context_menu_includes_link_actions_only_when_link_present() {
+        use gtk4::prelude::*;
+
+        fn collect_actions(model: &gio::MenuModel, out: &mut Vec<String>) {
+            for i in 0..model.n_items() {
+                if let Some(act) = model
+                    .item_attribute_value(i, gio::MENU_ATTRIBUTE_ACTION, None)
+                    .and_then(|v| v.str().map(str::to_owned))
+                {
+                    out.push(act);
+                }
+                if let Some(sec) = model.item_link(i, gio::MENU_LINK_SECTION) {
+                    collect_actions(&sec, out);
+                }
+            }
+        }
+
+        let without = build_context_menu_model_for_pane_with_link(true, false);
+        let mut without_actions = Vec::new();
+        collect_actions(without.upcast_ref(), &mut without_actions);
+        assert!(!without_actions.contains(&PANE_OPEN_LINK_ACTION.to_string()));
+        assert!(!without_actions.contains(&PANE_COPY_LINK_ACTION.to_string()));
+
+        let with = build_context_menu_model_for_pane_with_link(true, true);
+        let mut with_actions = Vec::new();
+        collect_actions(with.upcast_ref(), &mut with_actions);
+        assert_eq!(with_actions[0], PANE_OPEN_LINK_ACTION);
+        assert_eq!(with_actions[1], PANE_COPY_LINK_ACTION);
+        assert_eq!(with_actions.len(), without_actions.len() + 2);
     }
 }

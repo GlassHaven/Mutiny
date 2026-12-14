@@ -167,6 +167,8 @@
   "menu_haven": "_Haven",
   "menu_open_session": "فتح جلسة",
   "menu_pane": "اللوحة (_P)",
+  "menu_pane_copy_link": "نسخ عنوان الرابط",
+  "menu_pane_open_link": "فتح الرابط",
   "menu_session": "الجلسة (_S)",
   "menu_session_exited_suffix": "{label} (منتهية)",
   "menu_sessions_browse_all": "تصفح جميع الجلسات…",

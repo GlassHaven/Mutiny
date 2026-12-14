@@ -167,6 +167,8 @@
   "menu_haven": "_Haven",
   "menu_open_session": "세션 열기",
   "menu_pane": "창(_P)",
+  "menu_pane_copy_link": "링크 주소 복사",
+  "menu_pane_open_link": "링크 열기",
   "menu_session": "세션(_S)",
   "menu_session_exited_suffix": "{label} (종료됨)",
   "menu_sessions_browse_all": "모든 세션 찾아보기…",

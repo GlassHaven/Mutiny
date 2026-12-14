@@ -167,6 +167,8 @@
   "menu_haven": "_Haven",
   "menu_open_session": "打开会话",
   "menu_pane": "窗格(_P)",
+  "menu_pane_copy_link": "复制链接地址",
+  "menu_pane_open_link": "打开链接",
   "menu_session": "会话(_S)",
   "menu_session_exited_suffix": "{label} (已退出)",
   "menu_sessions_browse_all": "浏览所有会话…",
