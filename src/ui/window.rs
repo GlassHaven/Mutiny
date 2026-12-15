@@ -313,6 +313,72 @@ impl MutinyWindow {
                 );
                 split_box.append(&btn);
             }
+            split_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+            {
+                let detach_title = crate::i18n::tr("action_detach_split_title");
+                let detach_label = format!("↗  {detach_title}");
+                let detach_btn = gtk4::Button::with_label(&detach_label);
+                detach_btn.add_css_class("flat");
+                detach_btn.set_action_name(Some("win.detach-split"));
+                detach_btn.set_can_focus(false);
+                if let Some(child) = detach_btn.child().and_downcast::<gtk4::Label>() {
+                    child.set_xalign(0.0);
+                }
+                let pop_click = split_popover.clone();
+                detach_btn.connect_clicked(move |_| {
+                    pop_click.popdown();
+                });
+
+                let ctrl_can = Rc::downgrade(&controller);
+                let ctrl_drop = Rc::downgrade(&controller);
+                let pop_drop = split_popover.clone();
+                attach_workspace_drop_target(
+                    &detach_btn,
+                    &controller,
+                    move |payload| {
+                        let Some(c) = ctrl_can.upgrade() else {
+                            return false;
+                        };
+                        let ws = c.workspace.borrow();
+                        match payload {
+                            DragPayload::Tab(tid) => ws
+                                .windows()
+                                .iter()
+                                .find(|w| w.tabs.iter().any(|t| t.id == *tid))
+                                .is_some_and(|w| w.tabs.len() > 1),
+                            DragPayload::Pane(pid) => ws.locate_pane(*pid).is_some_and(|(w, t)| {
+                                ws.window(w).is_some_and(|wm| {
+                                    wm.tabs.len() > 1
+                                        || wm
+                                            .tabs
+                                            .iter()
+                                            .find(|tab| tab.id == t)
+                                            .is_some_and(|tab| tab.root.leaves().len() > 1)
+                                })
+                            }),
+                            DragPayload::Group(..) => false,
+                        }
+                    },
+                    |_, _, _| {},
+                    || {},
+                    move |payload, _, _| {
+                        pop_drop.popdown();
+                        let Some(c) = ctrl_drop.upgrade() else {
+                            return;
+                        };
+                        match payload {
+                            DragPayload::Tab(tid) => {
+                                let _ = c.detach_tab(tid);
+                            }
+                            DragPayload::Pane(pid) => {
+                                let _ = c.detach_split(Some(pid));
+                            }
+                            DragPayload::Group(..) => {}
+                        }
+                    },
+                );
+                split_box.append(&detach_btn);
+            }
             split_popover.set_child(Some(&split_box));
 
             let split_menu_btn = gtk4::MenuButton::new();
@@ -325,7 +391,7 @@ impl MutinyWindow {
             split_menu_btn.add_css_class("split-dropdown-btn");
 
             // Hovering a dragged tab or pane over `⊞` opens the split dropdown
-            // so the user can drop directly onto ←, ↑, ↓, or →.
+            // so the user can drop directly onto ←, ↑, ↓, →, or ↗.
             let split_drag_motion = gtk4::DropControllerMotion::new();
             let pop_hover = split_popover.clone();
             split_drag_motion.connect_enter(move |_, _, _| {
@@ -338,11 +404,6 @@ impl MutinyWindow {
             toolbar_box.append(&split_menu_btn);
         }
         for (glyph, action, tip) in [
-            (
-                "↗",
-                "win.detach-split",
-                "Detach Split to Window (Ctrl+Shift+D)",
-            ),
             ("⌘", "win.command-palette", "Command Palette (Ctrl+Shift+P)"),
             (
                 "?",
@@ -1687,7 +1748,7 @@ impl MutinyWindow {
                     // drag-out tear-off.
                     attach_tab_drag_source(&btn, tid, &ctrl);
 
-                    // Drop target lives on `slot_box` so pushing `btn` 44px to
+                    // Drop target lives on `slot_box` so pushing `btn` 16px to
                     // the right via `padding-left` keeps the cursor inside the
                     // drop target without jitter.
                     {
@@ -5198,12 +5259,12 @@ enum TabDropZone {
     After,
 }
 
-const TAB_DROP_GAP_PX: f64 = 44.0;
+const TAB_DROP_GAP_PX: f64 = 16.0;
 
-/// Splits a tab-bar slot horizontally into left insertion (`Before`), middle
-/// grouping (`Onto`), and right insertion (`After`). When the slot is expanded
-/// by a live insertion gap, keeps the entire opened gap in that edge zone so
-/// sliding neighboring tabs right never jitters the pointer across boundaries.
+/// Splits a tab-bar slot horizontally into narrow edge insertion strips
+/// (`Before` / `After`) and a wide middle grouping zone (`Onto`). When the slot
+/// is expanded by a live insertion gap, keeps the opened gap in that edge zone
+/// so sliding neighboring tabs right never jitters the pointer across boundaries.
 fn tab_drop_zone(
     x: f64,
     slot_width: f64,
@@ -5220,7 +5281,7 @@ fn tab_drop_zone(
     };
     let gap_right = if expanded_after { TAB_DROP_GAP_PX } else { 0.0 };
     let base_w = (slot_width - gap_left - gap_right).max(1.0);
-    let edge = (base_w * 0.28).clamp(12.0, 32.0).min(base_w * 0.42);
+    let edge = (base_w * 0.14).clamp(6.0, 12.0).min(base_w * 0.25);
     if x < gap_left + edge {
         TabDropZone::Before
     } else if x > slot_width - gap_right - edge {
@@ -5720,9 +5781,9 @@ fn ensure_compact_toolbar_css() {
          padding-top: 2px; padding-bottom: 2px; min-width: 0; } \
          box.tab-slot { padding-left: 0px; padding-right: 0px; \
          transition: padding-left 120ms ease-out, padding-right 120ms ease-out; } \
-         box.tab-slot.tab-drop-before { padding-left: 44px; \
+         box.tab-slot.tab-drop-before { padding-left: 16px; \
          box-shadow: inset 3px 0 0 0 @theme_selected_bg_color; } \
-         box.tab-slot.tab-drop-after { padding-right: 44px; \
+         box.tab-slot.tab-drop-after { padding-right: 16px; \
          box-shadow: inset -3px 0 0 0 @theme_selected_bg_color; } \
          box.tab-slot.tab-drop-group > button { \
          outline: 2px solid @theme_selected_bg_color; outline-offset: -1px; \
@@ -6060,21 +6121,20 @@ mod tests {
 
     #[test]
     fn tab_drop_zone_splits_edges_and_keeps_opened_gap_jitter_free() {
-        // Unexpanded 100px tab: left < 28 => Before, 28..=72 => Onto, > 72 => After.
-        assert_eq!(
-            tab_drop_zone(10.0, 100.0, false, false),
-            TabDropZone::Before
-        );
+        // Unexpanded 100px tab: narrow edges (< 12 => Before, 12..=88 => Onto, > 88 => After).
+        assert_eq!(tab_drop_zone(8.0, 100.0, false, false), TabDropZone::Before);
+        assert_eq!(tab_drop_zone(20.0, 100.0, false, false), TabDropZone::Onto);
         assert_eq!(tab_drop_zone(50.0, 100.0, false, false), TabDropZone::Onto);
-        assert_eq!(tab_drop_zone(90.0, 100.0, false, false), TabDropZone::After);
+        assert_eq!(tab_drop_zone(80.0, 100.0, false, false), TabDropZone::Onto);
+        assert_eq!(tab_drop_zone(92.0, 100.0, false, false), TabDropZone::After);
 
-        // Once expanded by 44px on the left (total 144px), the original x=10 and
-        // anything inside the 44px gap stays cleanly in `Before`, while moving
-        // onto the middle of the shifted button (x=94) transitions to `Onto`.
-        assert_eq!(tab_drop_zone(10.0, 144.0, true, false), TabDropZone::Before);
-        assert_eq!(tab_drop_zone(40.0, 144.0, true, false), TabDropZone::Before);
-        assert_eq!(tab_drop_zone(94.0, 144.0, true, false), TabDropZone::Onto);
-        assert_eq!(tab_drop_zone(135.0, 144.0, true, false), TabDropZone::After);
+        // Once expanded by 16px on the left (total 116px), the original x=8 and
+        // anything inside the 16px gap stays cleanly in `Before`, while moving
+        // onto the middle of the shifted button (x=66) transitions to `Onto`.
+        assert_eq!(tab_drop_zone(8.0, 116.0, true, false), TabDropZone::Before);
+        assert_eq!(tab_drop_zone(24.0, 116.0, true, false), TabDropZone::Before);
+        assert_eq!(tab_drop_zone(66.0, 116.0, true, false), TabDropZone::Onto);
+        assert_eq!(tab_drop_zone(108.0, 116.0, true, false), TabDropZone::After);
 
         // Dragging a whole group chip always picks Before or After (never Onto).
         let grp = DragPayload::Group(WindowId(1), String::from("Infra"));

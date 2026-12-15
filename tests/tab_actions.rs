@@ -544,12 +544,33 @@ esac
         .expect("split MenuButton must carry a Popover");
     let mut split_labels = Vec::new();
     collect_labels(split_pop.upcast_ref(), &mut split_labels);
-    for arrow in ["←", "↑", "↓", "→"] {
+    for glyph in ["←", "↑", "↓", "→", "↗"] {
         assert!(
-            split_labels.iter().any(|l| l.contains(arrow)),
-            "split dropdown must list {arrow}, got {split_labels:?}"
+            split_labels.iter().any(|l| l.contains(glyph)),
+            "split dropdown must list {glyph}, got {split_labels:?}"
         );
     }
+    // Detach to Window lives inside the split dropdown, not as a separate toolbar button.
+    let mut toolbar_detach_btn = false;
+    let mut tb_stack = vec![gtk_win.clone().upcast::<gtk4::Widget>()];
+    while let Some(w) = tb_stack.pop() {
+        if let Some(btn) = w.downcast_ref::<gtk4::Button>()
+            && btn.has_css_class("compact-toolbar")
+            && btn.action_name().as_deref() == Some("win.detach-split")
+        {
+            toolbar_detach_btn = true;
+            break;
+        }
+        let mut c = w.first_child();
+        while let Some(ch) = c {
+            tb_stack.push(ch.clone());
+            c = ch.next_sibling();
+        }
+    }
+    assert!(
+        !toolbar_detach_btn,
+        "detach-split must be grouped inside the split dropdown rather than a standalone toolbar button"
+    );
 
     // Close Tab really closes it.
     gtk4::prelude::WidgetExt::activate_action(
