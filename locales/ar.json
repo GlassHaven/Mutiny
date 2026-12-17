@@ -254,6 +254,7 @@
   "settings_title": "الإعدادات",
   "settings_write_error": "تعذرت الكتابة: {err}",
   "settings_writes_path": "يكتب في {path}",
+  "toast_copied": "تم النسخ",
   "toolbar_split_tooltip": "تقسيم اللوحة (انقر أو أسقط تبويبًا/لوحة)",
   "totp_dialog_prompt": "اختر رمز مصادقة على Haven لكتابته في اللوحة النشطة:",
   "totp_dialog_title": "إدراج رمز Haven TOTP"

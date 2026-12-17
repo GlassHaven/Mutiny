@@ -254,6 +254,7 @@
   "settings_title": "設定",
   "settings_write_error": "書き込みに失敗: {err}",
   "settings_writes_path": "保存先: {path}",
+  "toast_copied": "コピーしました",
   "toolbar_split_tooltip": "ペインを分割（クリックまたはタブ/ペインをドロップ）",
   "totp_dialog_prompt": "アクティブペインに入力する Haven の認証シークレットを選択してください:",
   "totp_dialog_title": "Haven TOTP コードを入力"

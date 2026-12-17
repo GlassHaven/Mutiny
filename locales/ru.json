@@ -254,6 +254,7 @@
   "settings_title": "Настройки",
   "settings_write_error": "Не удалось записать: {err}",
   "settings_writes_path": "Записывает в {path}",
+  "toast_copied": "Скопировано",
   "toolbar_split_tooltip": "Разделить панель (нажмите или перетащите вкладку/панель)",
   "totp_dialog_prompt": "Выберите секрет аутентификатора в Haven для ввода в активную панель:",
   "totp_dialog_title": "Вставить TOTP-код Haven"

@@ -254,6 +254,7 @@
   "settings_title": "设置",
   "settings_write_error": "无法写入：{err}",
   "settings_writes_path": "写入路径：{path}",
+  "toast_copied": "已复制",
   "toolbar_split_tooltip": "拆分窗格（点击或拖放标签页/窗格）",
   "totp_dialog_prompt": "选择一个 Haven 验证器密钥以输入到当前窗格：",
   "totp_dialog_title": "输入 Haven TOTP 验证码"

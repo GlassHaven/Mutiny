@@ -78,9 +78,9 @@ fn x10_reports_offset_by_32_and_cap_coordinates() {
     let capped = mouse_report(0, 500, 500, false, false);
     assert_eq!(capped[4], 255);
     assert_eq!(capped[5], 255);
-    // SGR has no such limit but we clamp consistently.
+    // SGR supports arbitrary 1-based coordinates on wide terminals (>223 cols).
     let sgr = String::from_utf8(mouse_report(0, 500, 500, false, true)).unwrap();
-    assert!(sgr.contains(";223;223M"), "{sgr}");
+    assert_eq!(sgr, "\x1b[<0;501;501M");
 }
 
 /// The detection must work against a real program, not just a synthetic flag.

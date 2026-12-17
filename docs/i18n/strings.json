@@ -5049,6 +5049,25 @@
    "path": "locales/en.json",
    "strings": [
     {
+     "name": "toast_copied",
+     "en": "Copied",
+     "comment": "General",
+     "args": [],
+     "t": {
+      "ar": "تم النسخ",
+      "bn": "কপি করা হয়েছে",
+      "de": "Kopiert",
+      "es": "Copiado",
+      "fr": "Copié",
+      "hi": "कॉपी किया गया",
+      "ja": "コピーしました",
+      "ko": "복사됨",
+      "pt": "Copiado",
+      "ru": "Скопировано",
+      "zh": "已复制"
+     }
+    },
+    {
      "name": "toolbar_split_tooltip",
      "en": "Split Pane (click or drop tab/pane)",
      "comment": "General",

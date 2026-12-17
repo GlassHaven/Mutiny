@@ -43,6 +43,9 @@ mod imp {
         /// Latched at `drag_begin` so releasing Shift early does not abort a
         /// local Shift+drag selection.
         pub drag_forwarded_to_pty: Cell<bool>,
+        /// Last `(col, row)` sent during a forwarded PTY drag so pixel-level
+        /// motion within the same cell does not flood tmux/TUIs.
+        pub last_reported_drag_cell: Cell<Option<(usize, usize)>>,
         /// Last pointer position, so a wheel event knows which cell it is over.
         pub pointer_px: Cell<(f64, f64)>,
         /// Fractional vertical wheel accumulator for `Ctrl+Scroll` zoom on
@@ -326,6 +329,9 @@ impl TerminalView {
                 && let Some(display) = gdk::Display::default()
             {
                 display.clipboard().set_text(&uri);
+                if let (Some(pid), Some(ctrl)) = (view.pane_id(), view.upgrade_controller()) {
+                    ctrl.show_copy_toast_for_pane(pid);
+                }
             }
         });
         pane_actions.add_action(&copy_link);
@@ -435,15 +441,18 @@ impl TerminalView {
                     if forward {
                         // The program owns the mouse: report the press rather
                         // than starting a mutiny selection.
+                        view.imp().last_reported_drag_cell.set(Some((col, row)));
                         let report =
                             crate::engine::mouse_report(0, col, row, false, eng.sgr_mouse());
                         let _ = eng.write_to_pty(&report);
                         return;
                     }
+                    view.imp().last_reported_drag_cell.set(None);
                     eng.clear_selection();
                 } else {
                     *view.imp().drag_ctrl_link.borrow_mut() = None;
                     view.imp().drag_forwarded_to_pty.set(false);
+                    view.imp().last_reported_drag_cell.set(None);
                 }
                 drop(ws);
                 view.queue_draw();
@@ -464,12 +473,16 @@ impl TerminalView {
                 return;
             }
             if view.imp().drag_forwarded_to_pty.get() {
+                let (col, row) = view.px_to_cell(sx + off_x, sy + off_y);
+                if view.imp().last_reported_drag_cell.get() == Some((col, row)) {
+                    return;
+                }
+                view.imp().last_reported_drag_cell.set(Some((col, row)));
                 if let (Some(pid), Some(ctrl)) = (view.pane_id(), view.upgrade_controller()) {
                     let mut ws = ctrl.workspace.borrow_mut();
                     if let Some(eng) = ws.pane_mut(pid)
                         && eng.mouse_mode()
                     {
-                        let (col, row) = view.px_to_cell(sx + off_x, sy + off_y);
                         let report = crate::engine::mouse_report(
                             crate::engine::MOUSE_MOTION_FLAG,
                             col,
@@ -505,6 +518,7 @@ impl TerminalView {
             };
             let ctrl_link = view.imp().drag_ctrl_link.borrow_mut().take();
             let forward = view.imp().drag_forwarded_to_pty.replace(false);
+            view.imp().last_reported_drag_cell.set(None);
             if let Some(uri) = ctrl_link {
                 if off_x.hypot(off_y) < 6.0 {
                     open_terminal_uri(&view, &uri);
@@ -515,13 +529,20 @@ impl TerminalView {
                 let (sx, sy) = view.imp().drag_origin_px.get();
                 let (col, row) = view.px_to_cell(sx + off_x, sy + off_y);
                 if forward {
-                    let mut ws = ctrl.workspace.borrow_mut();
-                    if let Some(eng) = ws.pane_mut(pid)
-                        && eng.mouse_mode()
-                    {
-                        let report =
-                            crate::engine::mouse_report(0, col, row, true, eng.sgr_mouse());
-                        let _ = eng.write_to_pty(&report);
+                    let wrote_release = {
+                        let mut ws = ctrl.workspace.borrow_mut();
+                        if let Some(eng) = ws.pane_mut(pid)
+                            && eng.mouse_mode()
+                        {
+                            let report =
+                                crate::engine::mouse_report(0, col, row, true, eng.sgr_mouse());
+                            eng.write_to_pty(&report).is_ok()
+                        } else {
+                            false
+                        }
+                    };
+                    if wrote_release && off_x.hypot(off_y) >= 3.0 {
+                        ctrl.drain_pane_after_mouse_release(pid);
                     }
                     return;
                 }

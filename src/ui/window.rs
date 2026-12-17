@@ -76,6 +76,8 @@ struct MutinyWindowInner {
     search_entry: gtk4::SearchEntry,
     search_status: gtk4::Label,
     content_slot: gtk4::Box,
+    copy_toast: gtk4::Label,
+    copy_toast_gen: Cell<u64>,
     pane_views: RefCell<HashMap<PaneId, TerminalView>>,
     /// Per-pane drag header title labels (only populated when a tab has 2+ panes).
     pane_headers: RefCell<HashMap<PaneId, gtk4::Label>>,
@@ -666,6 +668,23 @@ impl MutinyWindow {
         content_slot.set_hexpand(true);
         content_slot.set_vexpand(true);
 
+        let copy_toast = gtk4::Label::new(Some(crate::i18n::tr("toast_copied")));
+        copy_toast.add_css_class("copy-toast");
+        copy_toast.set_halign(gtk4::Align::End);
+        copy_toast.set_valign(gtk4::Align::End);
+        copy_toast.set_margin_end(14);
+        copy_toast.set_margin_bottom(14);
+        copy_toast.set_can_focus(false);
+        copy_toast.set_can_target(false);
+        copy_toast.set_visible(false);
+
+        let content_overlay = gtk4::Overlay::new();
+        content_overlay.set_hexpand(true);
+        content_overlay.set_vexpand(true);
+        content_overlay.set_child(Some(&content_slot));
+        content_overlay.add_overlay(&copy_toast);
+        content_overlay.set_measure_overlay(&copy_toast, false);
+
         let root_vbox = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         root_vbox.append(&menubar);
         root_vbox.append(&chrome_bar);
@@ -676,7 +695,7 @@ impl MutinyWindow {
         root_vbox.append(&notice_bar);
         root_vbox.append(&search_bar);
         root_vbox.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
-        root_vbox.append(&content_slot);
+        root_vbox.append(&content_overlay);
         gtk_window.set_child(Some(&root_vbox));
 
         let drop_motion = gtk4::DropControllerMotion::new();
@@ -721,6 +740,8 @@ impl MutinyWindow {
                 search_entry,
                 search_status,
                 content_slot,
+                copy_toast,
+                copy_toast_gen: Cell::new(0),
                 pane_views: RefCell::new(HashMap::new()),
                 pane_headers: RefCell::new(HashMap::new()),
                 tab_buttons: RefCell::new(Vec::new()),
@@ -1577,6 +1598,26 @@ impl MutinyWindow {
         if let Some(view) = self.inner.pane_views.borrow().get(&pane_id) {
             view.queue_draw();
         }
+    }
+
+    /// Flashes a non-focusable, click-through "Copied" overlay pill in the
+    /// bottom-right corner of the pane area for 1.4 seconds.
+    pub fn show_copy_toast(&self) {
+        let seq = self.inner.copy_toast_gen.get().wrapping_add(1);
+        self.inner.copy_toast_gen.set(seq);
+        self.inner.copy_toast.set_visible(true);
+        let inner_weak = Rc::downgrade(&self.inner);
+        glib::timeout_add_local_once(std::time::Duration::from_millis(1400), move || {
+            if let Some(inner) = inner_weak.upgrade()
+                && inner.copy_toast_gen.get() == seq
+            {
+                inner.copy_toast.set_visible(false);
+            }
+        });
+    }
+
+    pub fn copy_toast_visible(&self) -> bool {
+        self.inner.copy_toast.is_visible()
     }
 
     /// Focuses `pane_id`'s terminal widget in-place without tearing down the
@@ -5800,6 +5841,9 @@ fn ensure_compact_toolbar_css() {
          background-color: alpha(@theme_fg_color, 0.04); } \
          label.pane-drag-title { font-size: 0.82em; } \
          button.pane-close-btn { padding: 0px 4px; min-width: 0; min-height: 0; } \
+         label.copy-toast { padding: 4px 10px; border-radius: 6px; font-size: 0.85em; \
+         font-weight: 600; color: @theme_selected_fg_color; \
+         background-color: alpha(@theme_selected_bg_color, 0.92); } \
          *:drop(active) { outline: 1px solid @theme_selected_bg_color; outline-offset: -1px; }",
     );
     gtk4::style_context_add_provider_for_display(

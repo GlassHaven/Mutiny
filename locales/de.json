@@ -254,6 +254,7 @@
   "settings_title": "Einstellungen",
   "settings_write_error": "Konnte nicht schreiben: {err}",
   "settings_writes_path": "Schreibt nach {path}",
+  "toast_copied": "Kopiert",
   "toolbar_split_tooltip": "Bereich teilen (klicken oder Tab/Bereich ablegen)",
   "totp_dialog_prompt": "Authenticator-Eintrag auf Haven auswählen, der in den aktiven Bereich getippt wird:",
   "totp_dialog_title": "Haven-TOTP-Code einfügen"

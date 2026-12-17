@@ -5138,6 +5138,9 @@ impl AppController {
                         .and_then(|e| e.selection_text());
                     if let (Some(text), Some(display)) = (text, gdk::Display::default()) {
                         display.clipboard().set_text(&text);
+                        if !text.is_empty() {
+                            self.show_copy_toast_for_pane(pid);
+                        }
                     }
                 }
             }
@@ -5406,135 +5409,165 @@ impl AppController {
         }
     }
 
-    /// Single non-blocking tick: drains PTYs, updates UI badges/draws, and services IPC/MCP sockets.
-    pub fn poll_once(self: &Rc<Self>) {
-        self.reload_config_if_changed();
-        self.sync_shade_poll_state();
-        self.poll_shared_tmux_beacon();
-        let pane_ids = self.workspace.borrow().pane_ids();
-        let mut panes_exited = Vec::new();
-        let mut windows_needing_chrome_refresh = Vec::new();
+    pub fn show_copy_toast_for_pane(&self, pane_id: PaneId) {
+        let win_id = self.workspace.borrow().locate_pane(pane_id).map(|(w, _)| w);
+        if let Some(wid) = win_id
+            && let Some(ui_win) = self.ui_windows.borrow().get(&wid).cloned()
+        {
+            ui_win.show_copy_toast();
+        }
+    }
 
-        for pid in pane_ids {
-            let drain_outcome = {
-                let mut ws = self.workspace.borrow_mut();
-                ws.pane_mut(pid).and_then(|eng| eng.drain_pty().ok())
-            };
-
-            let Some((bytes_read, notifications)) = drain_outcome else {
-                continue;
-            };
-
-            if bytes_read > 0 {
-                self.queue_redraw_pane(pid);
-            }
-
-            for note in notifications {
-                match note {
-                    EngineNotification::DesktopNotification { title, body } => {
-                        self.dispatch_outbound_notification(&OutboundNotification {
-                            title,
-                            body,
-                            priority: NotificationPriority::Default,
-                        });
-                        if let Some((wid, _)) = self.workspace.borrow().locate_pane(pid)
-                            && !windows_needing_chrome_refresh.contains(&wid)
-                        {
-                            windows_needing_chrome_refresh.push(wid);
-                        }
-                    }
-                    EngineNotification::CommandFinished(record) => {
-                        let threshold_secs = self.config.borrow().long_command_secs;
-                        if threshold_secs > 0
-                            && record.duration_ms.unwrap_or(0)
-                                >= threshold_secs.saturating_mul(1_000)
-                            && !self.is_pane_focused_by_operator(pid)
-                        {
-                            let label = {
-                                let mut ws = self.workspace.borrow_mut();
-                                if let Some(eng) = ws.pane_mut(pid) {
-                                    eng.mark_osc_notification_attention();
-                                    let clean = mux::sanitize_text(eng.title(), 32);
-                                    if clean.is_empty() {
-                                        String::from("mutiny")
-                                    } else {
-                                        clean
-                                    }
-                                } else {
-                                    String::from("mutiny")
-                                }
-                            };
-                            let secs =
-                                (record.duration_ms.unwrap_or(0) / 1_000).max(threshold_secs);
-                            let code = record.exit_code.unwrap_or(0);
-                            let (title, priority) = if code == 0 {
-                                (
-                                    String::from("Command finished (exit 0)"),
-                                    NotificationPriority::Default,
-                                )
-                            } else {
-                                (
-                                    format!("Command failed (exit {code})"),
-                                    NotificationPriority::High,
-                                )
-                            };
-                            // Strictly session/tab/pane title + elapsed duration;
-                            // NEVER include `record.output` or any scrollback text.
-                            let body = format!("{label} · {secs}s");
-                            self.dispatch_outbound_notification(&OutboundNotification {
-                                title,
-                                body,
-                                priority,
-                            });
-                        }
-                        if let Some((wid, _)) = self.workspace.borrow().locate_pane(pid)
-                            && !windows_needing_chrome_refresh.contains(&wid)
-                        {
-                            windows_needing_chrome_refresh.push(wid);
-                        }
-                    }
-                    EngineNotification::TitleChanged(_)
-                    | EngineNotification::Bell
-                    | EngineNotification::PromptReached { .. } => {
-                        if let Some((wid, _)) = self.workspace.borrow().locate_pane(pid)
-                            && !windows_needing_chrome_refresh.contains(&wid)
-                        {
-                            windows_needing_chrome_refresh.push(wid);
-                        }
-                    }
-                    EngineNotification::ClipboardStore { primary, text } => {
-                        if let Some(display) = gdk::Display::default() {
-                            if primary {
-                                display.primary_clipboard().set_text(&text);
-                            } else {
-                                display.clipboard().set_text(&text);
-                            }
-                        }
-                    }
-                    EngineNotification::ChildExited(code) => {
-                        panes_exited.push((pid, code));
-                    }
-                }
+    fn apply_clipboard_store(&self, pane_id: PaneId, primary: bool, text: &str) {
+        if let Some(display) = gdk::Display::default() {
+            if primary {
+                display.primary_clipboard().set_text(text);
+            } else {
+                // Mirror OSC 52 clipboard writes (including tmux's empty-target
+                // `copy-pipe-and-cancel` payload) into Primary Selection as well
+                // so both Ctrl+V and middle-click paste work right after a drag.
+                display.clipboard().set_text(text);
+                display.primary_clipboard().set_text(text);
             }
         }
+        if !text.is_empty() {
+            self.show_copy_toast_for_pane(pane_id);
+        }
+    }
 
+    /// Briefly drains a pane's PTY right after a forwarded mouse-drag release
+    /// so an immediate OSC 52 copy response (e.g. from tmux `copy-pipe-and-cancel`)
+    /// lands on the desktop clipboard while the Wayland button-release serial
+    /// and window focus are still fresh. Capped at 10ms so remote SSH sessions
+    /// never stall the UI.
+    pub fn drain_pane_after_mouse_release(self: &Rc<Self>, pane_id: PaneId) {
+        let deadline = Instant::now() + Duration::from_millis(10);
+        let mut panes_exited = Vec::new();
+        let mut windows_needing_chrome_refresh = Vec::new();
+        loop {
+            let drain_outcome = {
+                let mut ws = self.workspace.borrow_mut();
+                ws.pane_mut(pane_id).and_then(|eng| eng.drain_pty().ok())
+            };
+            let Some((bytes_read, notifications)) = drain_outcome else {
+                break;
+            };
+            let saw_clipboard = self.process_pane_drain(
+                pane_id,
+                bytes_read,
+                notifications,
+                &mut panes_exited,
+                &mut windows_needing_chrome_refresh,
+            );
+            if saw_clipboard || Instant::now() >= deadline {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
         for wid in windows_needing_chrome_refresh {
             if let Some(ui_win) = self.ui_windows.borrow().get(&wid) {
                 ui_win.refresh_tab_strip_labels();
             }
         }
+        self.handle_exited_panes(panes_exited);
+    }
 
-        self.satisfy_pending_waits();
-        self.advance_searches();
-        self.advance_discoveries();
-        self.advance_mux_commands();
-        self.poll_inbound_pairing();
-        self.poll_peer_client();
-        self.poll_unfocused_consent_relay();
-        self.refresh_agent_icon();
-        self.refresh_sessions_periodically();
-        self.expire_pending_consents();
+    fn process_pane_drain(
+        self: &Rc<Self>,
+        pid: PaneId,
+        bytes_read: usize,
+        notifications: Vec<EngineNotification>,
+        panes_exited: &mut Vec<(PaneId, Option<i32>)>,
+        windows_needing_chrome_refresh: &mut Vec<WindowId>,
+    ) -> bool {
+        if bytes_read > 0 {
+            self.queue_redraw_pane(pid);
+        }
+        let mut saw_clipboard = false;
+        for note in notifications {
+            match note {
+                EngineNotification::DesktopNotification { title, body } => {
+                    self.dispatch_outbound_notification(&OutboundNotification {
+                        title,
+                        body,
+                        priority: NotificationPriority::Default,
+                    });
+                    if let Some((wid, _)) = self.workspace.borrow().locate_pane(pid)
+                        && !windows_needing_chrome_refresh.contains(&wid)
+                    {
+                        windows_needing_chrome_refresh.push(wid);
+                    }
+                }
+                EngineNotification::CommandFinished(record) => {
+                    let threshold_secs = self.config.borrow().long_command_secs;
+                    if threshold_secs > 0
+                        && record.duration_ms.unwrap_or(0) >= threshold_secs.saturating_mul(1_000)
+                        && !self.is_pane_focused_by_operator(pid)
+                    {
+                        let label = {
+                            let mut ws = self.workspace.borrow_mut();
+                            if let Some(eng) = ws.pane_mut(pid) {
+                                eng.mark_osc_notification_attention();
+                                let clean = mux::sanitize_text(eng.title(), 32);
+                                if clean.is_empty() {
+                                    String::from("mutiny")
+                                } else {
+                                    clean
+                                }
+                            } else {
+                                String::from("mutiny")
+                            }
+                        };
+                        let secs = (record.duration_ms.unwrap_or(0) / 1_000).max(threshold_secs);
+                        let code = record.exit_code.unwrap_or(0);
+                        let (title, priority) = if code == 0 {
+                            (
+                                String::from("Command finished (exit 0)"),
+                                NotificationPriority::Default,
+                            )
+                        } else {
+                            (
+                                format!("Command failed (exit {code})"),
+                                NotificationPriority::High,
+                            )
+                        };
+                        // Strictly session/tab/pane title + elapsed duration;
+                        // NEVER include `record.output` or any scrollback text.
+                        let body = format!("{label} · {secs}s");
+                        self.dispatch_outbound_notification(&OutboundNotification {
+                            title,
+                            body,
+                            priority,
+                        });
+                    }
+                    if let Some((wid, _)) = self.workspace.borrow().locate_pane(pid)
+                        && !windows_needing_chrome_refresh.contains(&wid)
+                    {
+                        windows_needing_chrome_refresh.push(wid);
+                    }
+                }
+                EngineNotification::TitleChanged(_)
+                | EngineNotification::Bell
+                | EngineNotification::PromptReached { .. } => {
+                    if let Some((wid, _)) = self.workspace.borrow().locate_pane(pid)
+                        && !windows_needing_chrome_refresh.contains(&wid)
+                    {
+                        windows_needing_chrome_refresh.push(wid);
+                    }
+                }
+                EngineNotification::ClipboardStore { primary, text } => {
+                    saw_clipboard = true;
+                    self.apply_clipboard_store(pid, primary, &text);
+                }
+                EngineNotification::ChildExited(code) => {
+                    panes_exited.push((pid, code));
+                }
+            }
+        }
+        saw_clipboard
+    }
 
+    fn handle_exited_panes(self: &Rc<Self>, panes_exited: Vec<(PaneId, Option<i32>)>) {
         for (pid, reported_code) in panes_exited {
             let failed_mux = {
                 let ws = self.workspace.borrow();
@@ -5575,6 +5608,54 @@ impl AppController {
                 self.surface_window_notice(src_win, msg);
             }
         }
+    }
+
+    /// Single non-blocking tick: drains PTYs, updates UI badges/draws, and services IPC/MCP sockets.
+    pub fn poll_once(self: &Rc<Self>) {
+        self.reload_config_if_changed();
+        self.sync_shade_poll_state();
+        self.poll_shared_tmux_beacon();
+        let pane_ids = self.workspace.borrow().pane_ids();
+        let mut panes_exited = Vec::new();
+        let mut windows_needing_chrome_refresh = Vec::new();
+
+        for pid in pane_ids {
+            let drain_outcome = {
+                let mut ws = self.workspace.borrow_mut();
+                ws.pane_mut(pid).and_then(|eng| eng.drain_pty().ok())
+            };
+
+            let Some((bytes_read, notifications)) = drain_outcome else {
+                continue;
+            };
+
+            self.process_pane_drain(
+                pid,
+                bytes_read,
+                notifications,
+                &mut panes_exited,
+                &mut windows_needing_chrome_refresh,
+            );
+        }
+
+        for wid in windows_needing_chrome_refresh {
+            if let Some(ui_win) = self.ui_windows.borrow().get(&wid) {
+                ui_win.refresh_tab_strip_labels();
+            }
+        }
+
+        self.satisfy_pending_waits();
+        self.advance_searches();
+        self.advance_discoveries();
+        self.advance_mux_commands();
+        self.poll_inbound_pairing();
+        self.poll_peer_client();
+        self.poll_unfocused_consent_relay();
+        self.refresh_agent_icon();
+        self.refresh_sessions_periodically();
+        self.expire_pending_consents();
+
+        self.handle_exited_panes(panes_exited);
 
         self.accept_ipc_clients();
     }

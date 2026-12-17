@@ -254,6 +254,7 @@
   "settings_title": "Settings",
   "settings_write_error": "Could not write: {err}",
   "settings_writes_path": "Writes {path}",
+  "toast_copied": "Copied",
   "toolbar_split_tooltip": "Split Pane (click or drop tab/pane)",
   "totp_dialog_prompt": "Select an authenticator secret on Haven to type into the active pane:",
   "totp_dialog_title": "Insert Haven TOTP Code"

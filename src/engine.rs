@@ -653,13 +653,17 @@ pub const MOUSE_MOTION_FLAG: u16 = 32;
 /// X10 encoding is `ESC [ M` followed by three bytes offset by 32, which caps
 /// coordinates at 223 and uses button 3 for any release.
 pub fn mouse_report(button: u16, col: usize, row: usize, release: bool, sgr: bool) -> Vec<u8> {
-    // Coordinates are 1-based in both encodings.
-    let cx = (col + 1).min(223);
-    let cy = (row + 1).min(223);
+    // Coordinates are 1-based in both encodings. SGR supports arbitrary column
+    // and row numbers; legacy X10 encodes coordinates in a single byte offset
+    // by 32 and therefore caps at 223.
     if sgr {
+        let cx = col + 1;
+        let cy = row + 1;
         let tail = if release { 'm' } else { 'M' };
         format!("\x1b[<{button};{cx};{cy}{tail}").into_bytes()
     } else {
+        let cx = (col + 1).min(223);
+        let cy = (row + 1).min(223);
         let cb = if release {
             3
         } else {

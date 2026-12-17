@@ -254,6 +254,7 @@
   "settings_title": "Configuración",
   "settings_write_error": "No se pudo escribir: {err}",
   "settings_writes_path": "Escribe en {path}",
+  "toast_copied": "Copiado",
   "toolbar_split_tooltip": "Dividir panel (clic o soltar pestaña/panel)",
   "totp_dialog_prompt": "Selecciona un secreto de autenticación en Haven para escribirlo en el panel activo:",
   "totp_dialog_title": "Insertar código TOTP de Haven"

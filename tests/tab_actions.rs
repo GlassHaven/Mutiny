@@ -572,6 +572,32 @@ esac
         "detach-split must be grouped inside the split dropdown rather than a standalone toolbar button"
     );
 
+    // Copy toast starts hidden, becomes visible on copy, and stays click-through.
+    let mut toast_widget = None;
+    let mut toast_stack = vec![gtk_win.clone().upcast::<gtk4::Widget>()];
+    while let Some(w) = toast_stack.pop() {
+        if let Some(lbl) = w.downcast_ref::<gtk4::Label>()
+            && lbl.has_css_class("copy-toast")
+        {
+            toast_widget = Some(lbl.clone());
+            break;
+        }
+        let mut c = w.first_child();
+        while let Some(ch) = c {
+            toast_stack.push(ch.clone());
+            c = ch.next_sibling();
+        }
+    }
+    let toast = toast_widget.expect("window must include a .copy-toast overlay label");
+    assert!(!toast.is_visible(), "copy toast must start hidden");
+    assert!(!toast.can_target(), "copy toast must be click-through");
+    assert!(!toast.is_focusable(), "copy toast must not steal focus");
+    ctrl.show_copy_toast_for_pane(p_attached);
+    assert!(
+        toast.is_visible(),
+        "show_copy_toast_for_pane must show toast"
+    );
+
     // Close Tab really closes it.
     gtk4::prelude::WidgetExt::activate_action(
         &gtk_win,
