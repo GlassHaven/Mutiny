@@ -354,6 +354,7 @@ pub struct AppController {
     discovery_queue: RefCell<VecDeque<(Option<String>, MuxKind)>>,
     local_tmux_client_probe: RefCell<Option<PendingClientProbe>>,
     local_tmux_clients: RefCell<HashMap<String, String>>,
+    #[cfg(unix)]
     last_client_probe_started: Cell<Option<Instant>>,
     session_cache: RefCell<MuxInventory>,
     /// Bumped whenever the cache changes, so the picker refreshes on change
@@ -547,6 +548,7 @@ impl AppController {
             discovery_queue: RefCell::new(VecDeque::new()),
             local_tmux_client_probe: RefCell::new(None),
             local_tmux_clients: RefCell::new(HashMap::new()),
+            #[cfg(unix)]
             last_client_probe_started: Cell::new(None),
             session_cache: RefCell::new(MuxInventory::default()),
             cache_gen: Cell::new(0),
@@ -4090,7 +4092,6 @@ impl AppController {
         #[cfg(not(unix))]
         {
             let _ = force;
-            return;
         }
         #[cfg(unix)]
         {

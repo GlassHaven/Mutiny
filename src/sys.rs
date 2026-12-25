@@ -921,7 +921,13 @@ pub fn pty_slave_name(master_fd: i32) -> Option<String> {
     #[cfg(target_os = "macos")]
     {
         let mut buf = [0u8; 128];
-        let rc = unsafe { libc::ioctl(master_fd, libc::TIOCPTYGNAME, buf.as_mut_ptr()) };
+        let rc = unsafe {
+            libc::ioctl(
+                master_fd,
+                libc::c_ulong::from(libc::TIOCPTYGNAME),
+                buf.as_mut_ptr(),
+            )
+        };
         if rc == 0 {
             let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
             let path = std::str::from_utf8(&buf[..nul]).ok()?;
@@ -932,7 +938,32 @@ pub fn pty_slave_name(master_fd: i32) -> Option<String> {
         None
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(any(target_os = "freebsd", target_os = "netbsd"))]
+    {
+        let mut buf = [0u8; 128];
+        let rc = unsafe {
+            libc::ptsname_r(
+                master_fd,
+                buf.as_mut_ptr().cast::<libc::c_char>(),
+                buf.len(),
+            )
+        };
+        if rc == 0 {
+            let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+            let path = std::str::from_utf8(&buf[..nul]).ok()?;
+            if path.starts_with('/') {
+                return Some(path.to_owned());
+            }
+        }
+        None
+    }
+
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "netbsd"
+    )))]
     {
         let _ = master_fd;
         None
